@@ -119,27 +119,6 @@
   clip-path: inset(50%);
 }
 
-.session-bar {
-  position: fixed;
-  left: 50%;
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  translate: -50% 0;
-  width: max-content;
-  max-width: calc(100vw - 2rem);
-  display: flex;
-  align-items: center;
-  gap: 1rem 1.5rem;
-  padding: 0.75rem 0.875rem 0.75rem 1.125rem;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  border: 1px solid var(--rule);
-  box-shadow: 0 0.75rem 2.5rem rgb(28 33 56 / 0.18);
-}
-
-.session-bar .button {
-  white-space: nowrap;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .header-link:hover {
     color: var(--ink);

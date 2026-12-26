@@ -4,6 +4,7 @@ import { useBlocker } from 'react-router';
 import type { Outcome } from '../api/client';
 import { type OperationState, useOperation } from '../api/useOperation';
 import { sessionHasEnded, useConsole } from '../app/console';
+import { useLeaveUnanswered } from '../app/unanswered';
 import { Icon } from '../ui/Icon';
 import { Dialog } from './Dialog';
 import { badLines, refusalText } from './refusal';
@@ -45,6 +46,7 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
   const { correctable = true, onDone, onClose } = props;
   const { session } = useConsole();
   const queries = useQueryClient();
+  const leaveUnanswered = useLeaveUnanswered();
   const titleId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const go = useRef<HTMLButtonElement>(null);
@@ -110,6 +112,8 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
   }, [phase, unanswered, asksToLeave]);
 
   const leave = () => {
+    leaveUnanswered({ deed, where });
+    void queries.invalidateQueries();
     if (blocker.state === 'blocked') blocker.proceed();
     else onClose();
   };
