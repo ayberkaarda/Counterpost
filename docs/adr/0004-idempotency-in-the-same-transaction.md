@@ -8,7 +8,7 @@ A client that gets no answer has to send its request again. The service must the
 
 ## Decision
 
-Every `POST` requires an `Idempotency-Key`. Keys belong to the client that sent them; requests without a login share one namespace.
+Every `POST` requires an `Idempotency-Key`. Keys belong to the subject of the access token, so clients cannot collide.
 
 1. The request inserts its key as the first statement of the database transaction. A concurrent duplicate waits on the unique index until the first request commits or rolls back.
 2. The operation runs behind a savepoint.
