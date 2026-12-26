@@ -46,7 +46,8 @@ services:
       timeout: 10s
       retries: 20
 
-  # Identity provider with demo users (operator/operator and auditor/auditor). Its data lives only in the container.
+  # Identity provider with demo users (operator/operator and auditor/auditor). Its data
+  # lives only in the container; the users have fixed IDs, because idempotency keys belong to them.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
     command: ["start-dev", "--import-realm"]
@@ -94,7 +95,7 @@ services:
       COUNTERPOST_DB_PASSWORD: ${COUNTERPOST_DB_APP_PASSWORD:-app-change-me}
       COUNTERPOST_KAFKA: kafka:9092
       COUNTERPOST_AUTH_ISSUER: http://localhost:${COUNTERPOST_AUTH_PORT:-8180}/realms/counterpost
-      COUNTERPOST_AUTH_KEYS: http://keycloak:8080/realms/counterpost/protocol/openid-connect/certs
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/counterpost/protocol/openid-connect/certs
       # Set to true together with `--profile observability`.
       COUNTERPOST_TELEMETRY: ${COUNTERPOST_TELEMETRY:-false}
       COUNTERPOST_OTLP: http://telemetry:4318

@@ -156,6 +156,7 @@
   ],
   "users": [
     {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a01",
       "username": "operator",
       "enabled": true,
       "email": "operator@example.com",
@@ -174,6 +175,7 @@
       ]
     },
     {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a02",
       "username": "auditor",
       "enabled": true,
       "email": "auditor@example.com",
@@ -192,6 +194,7 @@
       ]
     },
     {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a03",
       "username": "service-account-demo-service",
       "enabled": true,
       "serviceAccountClientId": "demo-service",
