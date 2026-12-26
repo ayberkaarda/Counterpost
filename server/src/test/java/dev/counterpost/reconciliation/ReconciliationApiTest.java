@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 @IntegrationTest
@@ -26,6 +27,9 @@ class ReconciliationApiTest {
 
     @Autowired
     Api api;
+
+    @Autowired
+    JdbcClient jdbc;
 
     private final LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
@@ -73,7 +77,10 @@ class ReconciliationApiTest {
                         .values())
                 .extracting(m -> m.path("transactionId").asString() + " "
                         + m.path("kind").asString() + " " + m.path("difference").asLong())
-                .containsExactly(wrong + " AMOUNT_DIFFERS 4500", missing + " MISSING_IN_FILE -7500");
+                .containsExactly(
+                        wrong + " AMOUNT_DIFFERS 4500",
+                        good + " DUPLICATE_LINE -10000",
+                        missing + " MISSING_IN_FILE -7500");
 
         // A corrected file replaces the answer for the day, and the first run stays readable.
         String corrected = HEADER
@@ -111,12 +118,72 @@ class ReconciliationApiTest {
                 HEADER + "L1,txn_1,10\n",
                 HEADER + "L1,txn_1,10,EUR,x\n",
                 HEADER + "\"L1\",txn_1,10,EUR\n",
-                HEADER + "L1,txn_1,9999999999999999,EUR\n",
+                HEADER + "L1,txn_1,1000000000000001,EUR\n",
+                HEADER + "L1,txn_1,-1000000000000001,EUR\n",
+                HEADER + "L1,txn_1,99999999999999999999,EUR\n",
                 HEADER + "L1,txn_1,10,EUR\nL1,txn_2,10,EUR\n"
             })
     void refusesABadFileAsAWhole(String file) {
         Response response = expect(400, api.upload(UUID.randomUUID().toString(), LocalDate.of(2020, 1, 1), file));
         assertThat(response.text("code")).isEqualTo("invalid_file");
+    }
+
+    @Test
+    void acceptsTheLargestAmountsOfTheLedger() {
+        String account = api.account("EUR", 0);
+        long largest = 1_000_000_000_000_000L;
+        String in = move("/v1/deposits", account, largest);
+        String out = move("/v1/withdrawals", account, largest);
+        String file = HEADER + "L1," + in + "," + largest + ",EUR\nL2," + out + ",-" + largest + ",EUR\n";
+        Response run = expect(201, api.upload(UUID.randomUUID().toString(), today, file));
+        assertThat(run.number("matched")).isEqualTo(2);
+    }
+
+    @Test
+    void refusesTooManyLines() {
+        Response response = expect(
+                400, api.upload(UUID.randomUUID().toString(), LocalDate.of(2020, 1, 1), HEADER + "x\n".repeat(3)));
+        assertThat(response.text("detail")).contains("Line 2", "Line 4");
+        StringBuilder file = new StringBuilder(HEADER);
+        for (int i = 0; i <= SettlementFile.MAX_LINES; i++) {
+            file.append('L').append(i).append(",t,1,EUR\n");
+        }
+        assertThat(expect(400, api.upload(UUID.randomUUID().toString(), LocalDate.of(2020, 1, 1), file.toString()))
+                        .text("detail"))
+                .contains("more than");
+    }
+
+    /** A run that was slow to finish must not hide what a later one has seen. */
+    @Test
+    void theRunThatCoversMostOfTheDayCounts() {
+        String account = api.account("EUR", 0);
+        String deposit = move("/v1/deposits", account, 700);
+        LocalDate day = LocalDate.of(2019, 5, 1);
+        store(day, "2019-05-01T11:00:00Z", "rec_" + "B".repeat(16), account, deposit);
+        store(day, "2019-05-01T10:00:00Z", "rec_" + "A".repeat(16), null, null);
+        assertThat(api.read("/v1/reconciliations/mismatches?account=" + account)
+                        .body()
+                        .values())
+                .hasSize(1);
+    }
+
+    private void store(LocalDate day, String until, String id, String account, String transaction) {
+        jdbc.sql("""
+                        insert into reconciliation (id, day, covers_until, file_sha256, file_lines, matched, mismatches)
+                        values (:id, :day, :until::timestamptz, repeat('0', 64), 0, 0, 0)
+                        """).param("id", id).param("day", day).param("until", until).update();
+        if (account != null) {
+            jdbc.sql("""
+                            insert into reconciliation_mismatch
+                                   (reconciliation_id, position, kind, transaction_id, account_id, ledger_amount,
+                                    ledger_currency)
+                            values (:id, 0, 'MISSING_IN_FILE', :transaction, :account, 700, 'EUR')
+                            """)
+                    .param("id", id)
+                    .param("transaction", transaction)
+                    .param("account", account)
+                    .update();
+        }
     }
 
     @Test

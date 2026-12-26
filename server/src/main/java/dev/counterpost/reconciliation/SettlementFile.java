@@ -2,9 +2,11 @@ package dev.counterpost.reconciliation;
 
 import dev.counterpost.domain.Money;
 import dev.counterpost.domain.Reconciliation.FileLine;
+import dev.counterpost.ledger.LedgerController;
 import dev.counterpost.web.ApiException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -22,23 +24,24 @@ final class SettlementFile {
 
     private static final int MAX_PROBLEMS = 5;
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
-    private static final Pattern AMOUNT = Pattern.compile("-?[0-9]{1,15}");
+    private static final Pattern AMOUNT = Pattern.compile("-?[0-9]{1,16}");
 
     private SettlementFile() {}
 
     static List<FileLine> parse(String text) {
-        List<String> rows = text.strip().lines().toList();
-        if (rows.isEmpty() || !rows.getFirst().strip().equals(HEADER)) {
+        // Read row by row, so that a file of millions of tiny rows is refused before it takes memory.
+        Iterator<String> rows = text.strip().lines().iterator();
+        if (!rows.hasNext() || !rows.next().strip().equals(HEADER)) {
             throw invalid("The first line must be: " + HEADER);
         }
-        if (rows.size() - 1 > MAX_LINES) {
-            throw invalid("The file has more than " + MAX_LINES + " lines.");
-        }
-        List<FileLine> lines = new ArrayList<>(rows.size());
+        List<FileLine> lines = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         Set<String> lineIds = new HashSet<>();
-        for (int i = 1; i < rows.size() && problems.size() < MAX_PROBLEMS; i++) {
-            String[] fields = rows.get(i).strip().split(",", -1);
+        for (int i = 1; rows.hasNext() && problems.size() < MAX_PROBLEMS; i++) {
+            if (i > MAX_LINES) {
+                throw invalid("The file has more than " + MAX_LINES + " lines.");
+            }
+            String[] fields = rows.next().strip().split(",", 5);
             String problem = problem(fields);
             if (problem == null && !lineIds.add(fields[0])) {
                 problem = "line_id " + fields[0] + " appears twice";
@@ -57,7 +60,7 @@ final class SettlementFile {
 
     private static String problem(String[] fields) {
         if (fields.length != 4) {
-            return "expected 4 fields, found " + fields.length;
+            return "expected 4 fields";
         }
         if (!ID.matcher(fields[0]).matches()) {
             return "bad line_id";
@@ -67,6 +70,9 @@ final class SettlementFile {
         }
         if (!AMOUNT.matcher(fields[2]).matches()) {
             return "the amount must be an integer in minor units";
+        }
+        if (Math.abs(Long.parseLong(fields[2])) > LedgerController.MAX_AMOUNT) {
+            return "the amount is larger than the ledger allows";
         }
         return dev.counterpost.web.ValidCurrency.Validator.isKnown(fields[3]) ? null : "unknown currency";
     }
