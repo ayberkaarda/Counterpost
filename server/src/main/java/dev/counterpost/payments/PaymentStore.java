@@ -117,16 +117,18 @@ class PaymentStore {
 
     /** Payments, newest first, with a sequence number below {@code before}. Null filters match everything. */
     @Transactional(readOnly = true)
-    public List<Row> list(String account, Payment.Status status, long before, int limit) {
+    public List<Row> list(String account, String payer, Payment.Status status, long before, int limit) {
         return jdbc.sql("select " + COLUMNS + """
                          from payment
                         where seq < :before
                           and (cast(:account as text) is null or payer = :account or payee = :account)
+                          and (cast(:payer as text) is null or payer = :payer)
                           and (cast(:status as text) is null or status = :status)
                         order by seq desc limit :limit
                         """)
                 .param("before", before)
                 .param("account", account)
+                .param("payer", payer)
                 .param("status", status == null ? null : status.name())
                 .param("limit", limit)
                 .query((rs, row) -> new Row(rs.getLong("seq"), view(rs)))

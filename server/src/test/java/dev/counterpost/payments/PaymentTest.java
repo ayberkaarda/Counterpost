@@ -262,6 +262,8 @@ class PaymentTest {
         }
         ids.remove(2);
         assertThat(open).isEqualTo(ids);
+        assertThat(api.read("/v1/payments?payer=" + payee).body().path("items").size())
+                .isZero();
         assertThat(api.read("/v1/payments?account=" + payee)
                         .body()
                         .path("items")

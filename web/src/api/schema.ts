@@ -762,6 +762,7 @@ export interface operations {
         parameters: {
             query?: {
                 account?: string;
+                payer?: string;
                 status?: "AUTHORIZED" | "CAPTURED" | "VOIDED" | "EXPIRED";
                 cursor?: number;
                 limit?: number;
