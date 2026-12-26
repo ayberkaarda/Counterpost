@@ -1,0 +1,36 @@
+:root {
+  --page: #f5f6fa;
+  --card: #ffffff;
+  --ink: #1c2138;
+  --ink-soft: #565b75;
+  --ink-hover: #333a58;
+  --rule: #dde0ea;
+  --control: #757a96;
+
+  /* What money is doing. The same four grounds are used in every bar and block. */
+  --available: #cbd2e6;
+  --held: #e9ecf5;
+  --held-line: #d6dbea;
+  --paid: #aeb6d2;
+  --gone: #e4e6ee;
+  --swatch: #a7aeca;
+  --held-texture: repeating-linear-gradient(135deg, var(--held-line) 0 1px, transparent 1px 8px);
+
+  /* Only for void and for errors. */
+  --danger: #86394a;
+  --danger-hover: #6e2b3a;
+  --danger-wash: #f6ecee;
+
+  /* Only under the current menu item. */
+  --blotter: #f0afba;
+
+  --font: 'Familjen Grotesk Variable', 'Familjen Fallback', 'Segoe UI', Arial, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+
+  --gutter: clamp(1rem, 2.3vw, 2rem);
+  --radius-control: 0.625rem;
+  --radius-card: 0.875rem;
+  --radius-block: 1rem;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}

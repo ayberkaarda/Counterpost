@@ -1,0 +1,164 @@
+/* Arial with the metrics of Familjen Grotesk, so that nothing moves when the real font arrives. */
+@font-face {
+  font-family: 'Familjen Fallback';
+  font-weight: 400 500;
+  src: local('Arial'), local('Liberation Sans');
+  size-adjust: 94.3%;
+  ascent-override: 109.2%;
+  descent-override: 24.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Familjen Fallback';
+  font-weight: 501 700;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 92.3%;
+  ascent-override: 111.6%;
+  descent-override: 24.9%;
+  line-gap-override: 0%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* The scrollbar is always there, so that a long page is not narrower than a short one. */
+  overflow-y: scroll;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The page behind a dialog does not scroll, and keeps its width without the scrollbar. */
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--page);
+  font-family: var(--font);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+strong {
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+th {
+  font-weight: 400;
+  text-align: left;
+}
+
+svg {
+  flex: none;
+}
+
+a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+  text-decoration-color: var(--control);
+}
+
+a,
+button,
+input,
+select,
+summary {
+  touch-action: manipulation;
+}
+
+:is(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Focused by the program after an operation, not by the user. */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+::selection {
+  background: var(--blotter);
+}
+
+.soft {
+  color: var(--ink-soft);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A link in a line of text is too small for a finger, so on a phone its area reaches beyond the line. */
+@media (max-width: 47.99rem) {
+  main a:not(.row-main) {
+    position: relative;
+  }
+  main a:not(.row-main)::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem -0.25rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration-color: var(--ink);
+  }
+}
