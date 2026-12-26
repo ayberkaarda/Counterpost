@@ -17,6 +17,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.function.Supplier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -136,14 +137,16 @@ public class LedgerController {
         return ledger.get(id);
     }
 
+    /** The entries of an account, newest first; with {@code asOf} only those that make up the balance at that time. */
     @GetMapping("/accounts/{id}/entries")
     Page<StatementEntry> statement(
             @PathVariable @Pattern(regexp = AccountId.FORMAT) String id,
+            @RequestParam(required = false) Instant asOf,
             @RequestParam(required = false) @Positive Long cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         AccountId account = new AccountId(accounts.get(new AccountId(id)).id());
         long before = cursor == null ? Long.MAX_VALUE : cursor;
-        return Page.of(ledger.statement(account, before, limit + 1), limit, StatementEntry::seq);
+        return Page.of(ledger.statement(account, asOf, before, limit + 1), limit, StatementEntry::seq);
     }
 
     private ResponseEntity<PostedTransaction> create(

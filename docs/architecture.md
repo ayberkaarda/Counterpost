@@ -61,7 +61,9 @@ Every operation runs in one `READ COMMITTED` transaction and takes row locks bef
 
 All writers follow the same order, so two operations on the same accounts wait for each other instead of deadlocking. Deadlocks and serialization failures are still retried a bounded number of times.
 
-`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back.
+`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back. The statement as of a time closes the account in the same way, so its entries always add up to that balance.
+
+No balance goes beyond 2^53 - 1 minor units in either direction (`account_balance_limit`). Browsers and many other clients read JSON numbers as doubles, which are exact only up to there.
 
 ## Reconciliation
 

@@ -1231,6 +1231,7 @@ export interface operations {
     statement: {
         parameters: {
             query?: {
+                asOf?: string;
                 cursor?: number;
                 limit?: number;
             };

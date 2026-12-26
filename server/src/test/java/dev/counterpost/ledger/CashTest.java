@@ -144,6 +144,34 @@ class CashTest {
     }
 
     @Test
+    void statementAsOfAPastTimeMakesUpTheBalanceAtThatTime() {
+        String account = api.account("EUR", 100_00);
+        expect(201, api.send("/v1/withdrawals", cash(account, 30_00, "EUR")));
+        String path = "/v1/accounts/" + account + "/entries";
+        // The time of an entry, to the microsecond, includes that entry and nothing after it.
+        Instant withdrawn = Instant.parse(
+                expect(200, api.read(path)).body().at("/items/0/postedAt").asString());
+        expect(201, api.send("/v1/deposits", cash(account, 5_00, "EUR")));
+
+        assertThat(expect(200, api.read(path + "?asOf={at}", withdrawn)).body().path("items"))
+                .extracting(entry -> entry.path("amount").asLong())
+                .containsExactly(-30_00L, 100_00L);
+        assertThat(expect(200, api.read(path + "?asOf={at}", withdrawn.minusNanos(1_000)))
+                        .body()
+                        .path("items"))
+                .extracting(entry -> entry.path("amount").asLong())
+                .containsExactly(100_00L);
+        Response first = expect(200, api.read(path + "?limit=1&asOf={at}", withdrawn));
+        assertThat(expect(200, api.read(path + "?limit=1&asOf={at}&cursor=" + first.text("nextCursor"), withdrawn))
+                        .body()
+                        .at("/items/0/amount")
+                        .asLong())
+                .isEqualTo(100_00);
+        assertThat(expect(400, api.read(path + "?asOf=2999-01-01T00:00:00Z")).text("code"))
+                .isEqualTo("as_of_in_future");
+    }
+
+    @Test
     void accountIdsAreUniqueAndListedInOrder() {
         String account = api.account("EUR", 0);
         assertThat(expect(409, api.send("/v1/accounts", Map.of("id", account, "currency", "EUR", "name", "again")))
@@ -204,7 +232,7 @@ class CashTest {
                     values ('%1$s', 'DEPOSIT', 'CHF', clock_timestamp());
                     insert into ledger_entry (transaction_id, account_id, currency, amount)
                     values ('%1$s', '%2$s', 'CHF', %3$d), ('%1$s', 'SYS-SETTLE-CHF', 'CHF', -%3$d)
-                    """.formatted(id, rich, Long.MAX_VALUE - 10));
+                    """.formatted(id, rich, (1L << 53) - 1 - 10));
             connection.commit();
         }
         Response refused = expect(422, api.send("chf-limit", "/v1/deposits", cash(other, 100, "CHF")));

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -44,7 +45,7 @@ public class Ledger {
             count(posting.journal().kind());
             return posted;
         } catch (DataAccessException e) {
-            if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e))) {
+            if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e)) || SqlStates.violates(e, "account_balance_limit")) {
                 throw new Rejection(
                         Rejection.Code.BALANCE_LIMIT_EXCEEDED, "A balance would exceed what the ledger can store.");
             }
@@ -139,9 +140,14 @@ public class Ledger {
                 .list();
     }
 
-    /** Entries of an account, newest first, with a sequence number below {@code before}. */
-    @Transactional(readOnly = true)
-    public List<StatementEntry> statement(AccountId account, long before, int limit) {
+    /**
+     * Entries of an account, newest first, with a sequence number below {@code before}.
+     *
+     * @param asOf only entries posted up to this time, or null for all
+     */
+    @Transactional
+    public List<StatementEntry> statement(AccountId account, @Nullable Instant asOf, long before, int limit) {
+        long end = asOf == null ? before : Math.min(before, firstAfter(account, asOf));
         return jdbc.sql("""
                         select e.account_seq, e.id, e.transaction_id, t.kind, t.reference, t.reverses, t.payment_id, e.amount, e.balance_after,
                                e.posted_at
@@ -150,7 +156,7 @@ public class Ledger {
                          order by e.account_seq desc limit :limit
                         """)
                 .param("account", account.value())
-                .param("before", before)
+                .param("before", end)
                 .param("limit", limit)
                 .query((rs, row) -> new StatementEntry(
                         rs.getLong("account_seq"),
@@ -164,6 +170,21 @@ public class Ledger {
                         rs.getLong("balance_after"),
                         instant(rs, "posted_at")))
                 .list();
+    }
+
+    /** The sequence number of the first entry after {@code asOf}. Closes the account, so the answer is final. */
+    private long firstAfter(AccountId account, Instant asOf) {
+        Instant at = accounts.requireClosedUntil(account, asOf);
+        return jdbc.sql("""
+                        select account_seq from ledger_entry
+                         where account_id = :account and posted_at > :at
+                         order by posted_at, account_seq limit 1
+                        """)
+                .param("account", account.value())
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .query(Long.class)
+                .optional()
+                .orElse(Long.MAX_VALUE);
     }
 
     /**
