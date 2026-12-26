@@ -4,7 +4,7 @@ import type { Schemas } from '../api/client';
 import type { Account, Entry, Payment, Transaction } from '../api/queries';
 
 /** One account with one hold and one deposit, as the service would describe it. */
-const account: Account = {
+export const account: Account = {
   id: 'CUST-0417',
   type: 'CUSTOMER',
   currency: 'EUR',
@@ -46,7 +46,7 @@ export const deposit: Transaction = {
   ],
 };
 
-const entry: Entry = {
+export const entry: Entry = {
   seq: 1,
   entryId: 2,
   transactionId: deposit.id,
@@ -59,16 +59,21 @@ const entry: Entry = {
   postedAt: deposit.postedAt,
 };
 
-const page = (...items: (Account | Entry | Payment)[]) => HttpResponse.json({ items, nextCursor: null });
+type Item = Account | Entry | Payment;
+export const page = (items: Item[], nextCursor: string | null = null) =>
+  HttpResponse.json({ items, nextCursor });
 
 export const service = setupServer(
-  http.get('*/v1/accounts', () => page(account)),
+  http.get('*/v1/accounts', () => page([account])),
   http.get('*/v1/accounts/:id', () => HttpResponse.json(account)),
-  http.get('*/v1/accounts/:id/entries', () => page(entry)),
-  http.get('*/v1/payments', () => page(hold)),
+  http.get('*/v1/accounts/:id/balance', () =>
+    HttpResponse.json({ ...account, accountId: account.id, asOf: account.openedAt }),
+  ),
+  http.get('*/v1/accounts/:id/entries', () => page([entry])),
+  http.get('*/v1/payments', () => page([hold])),
   http.get('*/v1/transactions/:id', () => HttpResponse.json(deposit)),
   http.get('*/v1/reconciliations/mismatches', () => HttpResponse.json([])),
-  http.get('*/v1/reconciliations', () => page()),
+  http.get('*/v1/reconciliations', () => page([])),
 );
 
 /** What the service sends when it refuses. */

@@ -1,8 +1,18 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import { service } from './service';
 
-afterEach(cleanup);
+beforeAll(() => {
+  service.listen();
+});
+afterEach(() => {
+  cleanup();
+  service.resetHandlers();
+});
+afterAll(() => {
+  service.close();
+});
 
 // jsdom has no layout, so every test sees the page of a wide screen.
 window.matchMedia = vi.fn((media: string) =>

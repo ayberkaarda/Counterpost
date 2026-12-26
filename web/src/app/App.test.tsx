@@ -1,53 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { userEvent } from '@testing-library/user-event';
+import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { createApi } from '../api/client';
-import type { Session } from '../auth/session';
+import { expect, it } from 'vitest';
+import { answersTo, button, escape, noAnswer, open } from '../test/console';
 import { deposit, hold, problem, service } from '../test/service';
-import { App } from './App';
 
-beforeAll(() => {
-  service.listen();
-});
-afterEach(() => {
-  service.resetHandlers();
-});
-afterAll(() => {
-  service.close();
-});
-
-/** Opens a page of the console as somebody who may do everything, or only read. */
-function open(path: string, mayWrite = true) {
-  window.history.replaceState(null, '', path);
-  const session: Session = {
-    name: mayWrite ? 'operator' : 'auditor',
-    can: (scope) => mayWrite || scope === 'ledger:read',
-    token: () => Promise.resolve('token'),
-    signIn: () => Promise.resolve(),
-    signOut: () => Promise.resolve(),
-  };
-  render(<App value={{ api: createApi(session), session, sampleData: false }} />);
-  return userEvent.setup();
-}
-
-const noAnswer = () => HttpResponse.error();
-
-/** Answers captures one after the other and remembers what was sent. */
-function captures(...answers: (() => Response)[]) {
-  const sent: { key: string | null; body: unknown }[] = [];
-  service.use(
-    http.post('*/v1/payments/:id/captures', async ({ request }) => {
-      sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() });
-      return (answers[sent.length - 1] ?? noAnswer)();
-    }),
-  );
-  return sent;
-}
-
-/** What a browser sends to an open dialog for the Escape key. */
-const escape = () => fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
-const button = (name: string | RegExp) => screen.findByRole('button', { name });
+const captures = (...answers: (() => Response)[]) => answersTo('/v1/payments/:id/captures', ...answers);
 const captured = { ...hold, status: 'CAPTURED', captured: 15_000, refundable: 15_000 };
 
 it('starts on Cancel, closes with Escape and gives the focus back', async () => {
