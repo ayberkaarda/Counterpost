@@ -30,7 +30,8 @@ spring:
         max.block.ms: 10000
         delivery.timeout.ms: 10000
         request.timeout.ms: 5000
-        transaction.timeout.ms: 30000
+        # After a crash in the middle of a batch, consumers wait this long, plus up to 10 seconds in the broker.
+        transaction.timeout.ms: 15000
     consumer:
       auto-offset-reset: earliest
       isolation-level: read_committed

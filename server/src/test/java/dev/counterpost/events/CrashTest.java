@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,13 +59,10 @@ class CrashTest {
         postgres.stop();
     }
 
-    /** The publisher sleeps, so the kill falls between commit and publish with certainty. */
+    /** The test itself holds the lock of the publisher, so the kill falls between commit and publish with certainty. */
     @Test
     void aKillBetweenCommitAndPublishLosesNoEvent() throws Exception {
-        start("--counterpost.events.publish-interval=1h");
-        openAccounts();
-        assertThat(waiting()).isEqualTo(2 * ACCOUNTS);
-        kill();
+        commitWithoutPublishing();
         assertThat(waiting()).isEqualTo(2 * ACCOUNTS);
 
         start();
@@ -73,9 +72,7 @@ class CrashTest {
     /** A lock on one event keeps the publisher from marking its batch, so the kill falls after Kafka has the events. */
     @Test
     void aKillBetweenPublishAndMarkRepeatsEventsWithoutApplyingThemTwice() throws Exception {
-        start("--counterpost.events.publish-interval=1h");
-        openAccounts();
-        kill();
+        commitWithoutPublishing();
         try (var connection = TestDatabase.asService(postgres).getConnection();
                 var statement = connection.createStatement()) {
             connection.setAutoCommit(false);
@@ -134,6 +131,16 @@ class CrashTest {
         assertEverythingArrives();
     }
 
+    private void commitWithoutPublishing() throws Exception {
+        try (var publisher = TestDatabase.asService(postgres).getConnection();
+                var statement = publisher.createStatement()) {
+            statement.execute("select pg_advisory_lock(hashtext('counterpost.outbox'))");
+            start();
+            openAccounts();
+            kill();
+        }
+    }
+
     private void transferUntilTheServiceDies(
             Map<String, String> unanswered, AtomicInteger sent, AtomicInteger answered) {
         while (true) {
@@ -165,12 +172,20 @@ class CrashTest {
         jdbc.sql("select id, seq from outbox_event").query(rs -> {
             seqById.put(rs.getString("id"), rs.getLong("seq"));
         });
+        // A kill in the middle of a batch leaves a Kafka transaction open. Records behind it are written but stay
+        // invisible until the broker gives that transaction up.
+        await().atMost(Duration.ofSeconds(60))
+                .untilAsserted(() -> assertThat(Broker.readAll(topic).stream()
+                                .map(CrashTest::eventId)
+                                .distinct()
+                                .count())
+                        .as("events in Kafka")
+                        .isEqualTo(seqById.size()));
         Set<String> seen = new LinkedHashSet<>();
         Map<String, Long> lastSeqByKey = new HashMap<>();
         List<String> outOfOrder = new ArrayList<>();
         Broker.readAll(topic).forEach(record -> {
-            String id = new String(
-                    record.headers().lastHeader("event-id").value(), java.nio.charset.StandardCharsets.UTF_8);
+            String id = eventId(record);
             // A repeated event is allowed. A new one must come after all earlier ones with its key.
             if (seen.add(id)) {
                 long seq = seqById.get(id);
@@ -195,6 +210,10 @@ class CrashTest {
                         """))
                         .as("accounts whose read model differs")
                         .isZero());
+    }
+
+    private static String eventId(ConsumerRecord<String, String> record) {
+        return new String(record.headers().lastHeader("event-id").value(), StandardCharsets.UTF_8);
     }
 
     private void openAccounts() throws IOException, InterruptedException {
