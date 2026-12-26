@@ -16,7 +16,16 @@ public record Journal(Kind kind, List<Line> lines) {
         DEPOSIT,
         WITHDRAWAL,
         TRANSFER,
-        REVERSAL
+        REVERSAL,
+        /** Pays the payee of a payment out of its hold. */
+        CAPTURE,
+        /** Returns captured money to the payer. */
+        REFUND;
+
+        /** Captures and refunds belong to a payment and are corrected with a refund instead. */
+        boolean isReversible() {
+            return this == DEPOSIT || this == WITHDRAWAL || this == TRANSFER;
+        }
     }
 
     /** One entry: {@code amount} is added to the posted balance of {@code account}. */
@@ -49,6 +58,10 @@ public record Journal(Kind kind, List<Line> lines) {
         }
     }
 
+    public AccountId[] accounts() {
+        return lines.stream().map(Line::account).toArray(AccountId[]::new);
+    }
+
     /** Money enters from outside: the settlement account is debited, the customer is credited. */
     public static Journal deposit(AccountId settlement, AccountId customer, Money amount) {
         return move(Kind.DEPOSIT, settlement, customer, amount);
@@ -67,10 +80,18 @@ public record Journal(Kind kind, List<Line> lines) {
         return move(Kind.TRANSFER, from, to, amount);
     }
 
+    public static Journal capture(AccountId payer, AccountId payee, Money amount) {
+        return move(Kind.CAPTURE, payer, payee, amount);
+    }
+
+    public static Journal refund(AccountId payee, AccountId payer, Money amount) {
+        return move(Kind.REFUND, payee, payer, amount);
+    }
+
     /** The same accounts with the opposite amounts. */
     public Journal reversal() {
-        if (kind == Kind.REVERSAL) {
-            throw new Rejection(Rejection.Code.NOT_REVERSIBLE, "A reversal cannot be reversed.");
+        if (!kind.isReversible()) {
+            throw new Rejection(Rejection.Code.NOT_REVERSIBLE, "A " + kind + " cannot be reversed.");
         }
         return new Journal(
                 Kind.REVERSAL,

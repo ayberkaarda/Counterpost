@@ -15,6 +15,10 @@ public final class Rejection extends RuntimeException {
         SYSTEM_ACCOUNT,
         NOT_REVERSIBLE,
         ALREADY_REVERSED,
+        PAYMENT_NOT_AUTHORIZED,
+        PAYMENT_NOT_CAPTURED,
+        AMOUNT_EXCEEDS_HOLD,
+        AMOUNT_EXCEEDS_CAPTURE,
         IDEMPOTENCY_KEY_REUSED
     }
 
