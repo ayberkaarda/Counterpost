@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: counterpost
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${COUNTERPOST_DB_URL:jdbc:postgresql://localhost:5432/counterpost}
+    username: ${COUNTERPOST_DB_USER:counterpost_app}
+    password: ${COUNTERPOST_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${COUNTERPOST_DB_POOL_SIZE:20}
+      # A lock that is not granted in time fails the request instead of piling up connections.
+      connection-init-sql: set lock_timeout = '5s'
+  flyway:
+    # Migrations need the schema owner. The service itself runs as counterpost_app.
+    user: ${COUNTERPOST_DB_OWNER:counterpost_owner}
+    password: ${COUNTERPOST_DB_OWNER_PASSWORD:}
+    placeholders:
+      app_role: counterpost_app
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-null-for-primitives: true
+      # Amounts are integers. 10.5 is an error, not 10.
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      enabled: false
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /openapi
