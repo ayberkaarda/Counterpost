@@ -48,8 +48,10 @@ export async function ownPayment(request: APIRequestContext, payer: string, amou
 export const available = (page: Page) => page.getByRole('region', { name: /^Posted balance/ });
 
 export async function expectAccessible(page: Page) {
-  // The colours of a dialog are measured after it has faded in.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  // The colours of a dialog are measured after it has faded in. An animation can also end by being cancelled.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join('\n')}`)).toEqual(
     [],
