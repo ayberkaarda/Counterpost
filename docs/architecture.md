@@ -4,12 +4,13 @@ Counterpost is a payment service whose balances are always backed by an append-o
 
 ## Shape
 
-One Spring Boot process, one PostgreSQL database, one Kafka topic. The code is split in two Gradle modules so that the boundary is checked by the compiler, not by convention:
+One Spring Boot process, one PostgreSQL database, one Kafka topic. The service is split in two Gradle modules so that the boundary is checked by the compiler, not by convention. The console is a client like any other:
 
 | Module | Contents | May depend on |
 |---|---|---|
 | `domain` | Money, journals, payments and their rules | The JDK only |
 | `server` | HTTP, SQL, Kafka, security, scheduling | `domain`, Spring |
+| `web` | The console, static files behind nginx ([ADR-0011](adr/0011-web-console.md)) | The public API |
 
 Inside `server` each package owns its tables. Architecture tests fail the build when a package reaches into another one that it should not know.
 
@@ -83,14 +84,3 @@ Every call under `/v1` needs an access token with the scope for the kind of work
 | Two transfers in opposite directions | Same lock order, so no deadlock |
 | Capture races with void or expiry | Both lock the payment row; the second sees the final state and is refused |
 | Settlement file disagrees with the ledger | The mismatch is reported; the ledger is never changed by reconciliation |
-
-## Plan
-
-| Phase | Scope |
-|---|---|
-| 1 | Accounts, ledger schema, invariants, deposits and withdrawals, balances and statements |
-| 2 | Transfers, reversals, idempotency, concurrency control |
-| 3 | Holds, capture, void, expiry, refunds |
-| 4 | Outbox, Kafka events, idempotent consumer |
-| 5 | Reconciliation, security, observability, load tests |
-| 6 | Web console |
