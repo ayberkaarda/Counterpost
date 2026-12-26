@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '../auth/session';
-import { AnswerLost, answer, createApi, Refused } from './client';
+import { AnswerLost, answer, createApi, outcome, Refused } from './client';
 
 const session: Session = {
   name: 'operator',
@@ -10,9 +10,12 @@ const session: Session = {
   signOut: () => Promise.resolve(),
 };
 const get = (send: typeof fetch) => answer(createApi(session, send).GET('/v1/accounts'));
-const json = (status: number, body: unknown) =>
+const json = (status: number, body: unknown, headers = {}) =>
   Promise.resolve(
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...headers },
+    }),
   );
 
 describe('answer', () => {
@@ -39,5 +42,19 @@ describe('answer', () => {
     await expect(get(() => Promise.resolve(new Response('<html>', { status: 502 })))).rejects.toBeInstanceOf(
       AnswerLost,
     );
+  });
+
+  it('names the fields of a malformed request', async () => {
+    const violations = [{ field: 'name', message: 'must not be blank' }];
+    await expect(
+      get(() => json(400, { code: 'invalid_request', detail: 'Invalid values.', violations })),
+    ).rejects.toThrow('Invalid values. name: must not be blank.');
+  });
+
+  it('knows a repeated answer', async () => {
+    const send = (headers: Record<string, string>) =>
+      outcome(createApi(session, () => json(200, { items: [] }, headers)).GET('/v1/accounts'));
+    expect((await send({})).repeated).toBe(false);
+    expect((await send({ 'Idempotency-Replayed': 'true' })).repeated).toBe(true);
   });
 });

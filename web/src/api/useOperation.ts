@@ -5,7 +5,7 @@ export type OperationState<R> =
   | { status: 'ready' }
   | { status: 'sending' }
   /** It is unknown whether money moved. Sending again is safe, because it uses the same key. */
-  | { status: 'lost' }
+  | { status: 'lost'; key: string }
   | { status: 'refused'; error: Error }
   | { status: 'done'; result: R };
 
@@ -35,7 +35,7 @@ export function useOperation<Input, R>(send: (input: Input, key: string) => Prom
       const reachedLedger = error instanceof Refused && error.status !== 401 && error.status !== 403;
       if (error instanceof AnswerLost || (operation.lost && !reachedLedger)) {
         operation.lost = true;
-        setState({ status: 'lost' });
+        setState({ status: 'lost', key: operation.key });
       } else {
         // The answer is known: nothing moved. The next attempt is a new decision with a new key.
         pending.current = null;
