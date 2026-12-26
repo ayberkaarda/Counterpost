@@ -1,6 +1,8 @@
 package dev.counterpost.idempotency;
 
 import dev.counterpost.web.SqlStates;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -22,12 +24,24 @@ class ConflictRetry {
 
     private static final Logger log = LoggerFactory.getLogger(ConflictRetry.class);
 
+    private final Counter conflicts;
+
+    ConflictRetry(MeterRegistry metrics) {
+        this.conflicts = Counter.builder("counterpost.transaction.conflicts")
+                .description("Database transactions aborted by a deadlock or a serialization failure")
+                .register(metrics);
+    }
+
     <T> T run(Supplier<T> transaction) {
         for (int attempt = 1; ; attempt++) {
             try {
                 return transaction.get();
             } catch (DataAccessException e) {
-                if (attempt == ATTEMPTS || !isConflict(e)) {
+                if (!isConflict(e)) {
+                    throw e;
+                }
+                conflicts.increment();
+                if (attempt == ATTEMPTS) {
                     throw e;
                 }
                 log.info("Transaction conflict, attempt {} of {}: {}", attempt, ATTEMPTS, e.getMessage());

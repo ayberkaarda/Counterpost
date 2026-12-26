@@ -2,7 +2,9 @@ package dev.counterpost.ledger;
 
 import dev.counterpost.domain.AccountId;
 import dev.counterpost.domain.Journal;
+import dev.counterpost.domain.Rejection;
 import dev.counterpost.web.ApiException;
+import dev.counterpost.web.SqlStates;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -10,6 +12,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,16 +34,28 @@ public class Ledger {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public PostedTransaction post(Journal journal, String reference) {
-        return post(journal, reference, null);
+        return write(journal, reference, null);
     }
 
     /** Writes the journal of a reversal and links it to the transaction that it corrects. */
     @Transactional(propagation = Propagation.MANDATORY)
     public PostedTransaction postReversal(Journal journal, String reference, String reverses) {
-        return post(journal, reference, reverses);
+        return write(journal, reference, reverses);
     }
 
-    private PostedTransaction post(Journal journal, String reference, String reverses) {
+    private PostedTransaction write(Journal journal, String reference, String reverses) {
+        try {
+            return insert(journal, reference, reverses);
+        } catch (DataAccessException e) {
+            if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e))) {
+                throw new Rejection(
+                        Rejection.Code.BALANCE_LIMIT_EXCEEDED, "A balance would exceed what the ledger can store.");
+            }
+            throw e;
+        }
+    }
+
+    private PostedTransaction insert(Journal journal, String reference, String reverses) {
         String id = Ids.next("txn");
         String currency = journal.lines().getFirst().amount().currency().getCurrencyCode();
         String[] accounts =

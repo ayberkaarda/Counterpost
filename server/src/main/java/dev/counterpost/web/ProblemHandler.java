@@ -54,19 +54,11 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
                         "The accounts are busy. Nothing was changed, try again."));
     }
 
-    /** Errors that Spring does not tell apart by type. */
+    /** A lock timeout has no exception type of its own in Spring. */
     @ExceptionHandler
     ResponseEntity<ProblemDetail> database(DataAccessException e) {
         if (SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(e))) {
             return busy(e);
-        }
-        if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e))) {
-            return ResponseEntity.unprocessableContent()
-                    .body(Problems.problem(
-                            HttpStatus.UNPROCESSABLE_CONTENT,
-                            "balance_limit_exceeded",
-                            "Rejected",
-                            "A balance would exceed what the ledger can store."));
         }
         return ResponseEntity.internalServerError().body(unexpected(e));
     }

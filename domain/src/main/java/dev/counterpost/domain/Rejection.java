@@ -9,6 +9,7 @@ public final class Rejection extends RuntimeException {
 
     public enum Code {
         INSUFFICIENT_FUNDS,
+        BALANCE_LIMIT_EXCEEDED,
         CURRENCY_MISMATCH,
         SAME_ACCOUNT,
         SYSTEM_ACCOUNT,
