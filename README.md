@@ -145,7 +145,7 @@ Every action says in words what it will do. The focus starts on Cancel.
 
 The answer to a capture was lost. The dialog says that nobody knows whether the money moved, shows the key and sends the same request again.
 
-![Dialog after a lost answer with the idempotency key, Leave and Send again](docs/images/lost-answer.png)
+![Dialog after a lost answer with the idempotency key, Close and Send again](docs/images/lost-answer.png)
 
 ### Reconciliation
 

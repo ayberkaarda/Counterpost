@@ -145,7 +145,7 @@ Her işlem ne yapacağını açıkça söyler. Odak Cancel düğmesinde başlar.
 
 Bir tahsilatın yanıtı kayboldu. Pencere, paranın hareket edip etmediğinin bilinmediğini söyler, anahtarı gösterir ve aynı isteği yeniden gönderir.
 
-![Kaybolan yanıttan sonraki pencere: idempotency anahtarı, Leave ve Send again](docs/images/lost-answer.png)
+![Kaybolan yanıttan sonraki pencere: idempotency anahtarı, Close ve Send again](docs/images/lost-answer.png)
 
 ### Mutabakat
 
