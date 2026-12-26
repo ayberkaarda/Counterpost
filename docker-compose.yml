@@ -113,8 +113,9 @@ services:
       start_period: 40s
       retries: 20
 
-  # Fills an empty ledger with sample data through the public API, then exits. Harmless to run again.
+  # Sample data through the public API, only on request: docker compose run --rm seed
   seed:
+    profiles: ["sample"]
     image: curlimages/curl:8.24.0
     entrypoint: ["sh", "/seed.sh"]
     environment:
@@ -132,6 +133,9 @@ services:
   telemetry:
     image: grafana/otel-lgtm:0.44.0
     profiles: ["observability"]
+    healthcheck:
+      # The image brings the check itself, but gives up early on a busy computer.
+      start_period: 180s
     ports:
       - "127.0.0.1:${COUNTERPOST_GRAFANA_PORT:-3000}:3000"
     volumes:
