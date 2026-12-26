@@ -19,5 +19,9 @@ The console is a React application in `web/`, built to static files and served b
 ## Consequences
 
 - A script that is injected into the page could still act as the user while the page is open. The content security policy allows scripts only from the console's own origin.
-- Closing the tab while an answer is missing loses the key. The browser warns first. The statement of the account shows whether the money moved.
+- An operation without an answer stays in the session storage of the tab, with its key and content, until its outcome is known. It survives navigation, a reload and a new sign-in, and only the same user of the same identity provider sees it. The price is that its content, for example an account name or a reference, is readable for somebody who uses the same tab with developer tools. Losing the key would be worse, because the next attempt could move the money again.
+- Closing the tab loses the key. The statement of the account shows whether the money moved.
+- A settlement file of more than a million characters is kept only while the page is open. The browser warns before leaving. Comparing a file moves no money.
+- Sending again is offered for 23 hours by the clock of the computer. The service keeps keys for at least a day.
+- Sending again is possible from a past statement too. It repeats a decision that was already confirmed.
 - The console checks scopes only to hide actions. The service decides.
