@@ -101,6 +101,10 @@ public class Api {
         return Map.of("fromAccountId", from, "toAccountId", to, "amount", amount, "currency", currency);
     }
 
+    public static Map<String, Object> payment(String payer, String payee, long amount, String currency) {
+        return Map.of("payerAccountId", payer, "payeeAccountId", payee, "amount", amount, "currency", currency);
+    }
+
     public long available(String account) {
         return expect(200, read("/v1/accounts/" + account)).number("available");
     }

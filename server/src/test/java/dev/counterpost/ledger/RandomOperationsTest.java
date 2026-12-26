@@ -1,6 +1,7 @@
 package dev.counterpost.ledger;
 
 import static dev.counterpost.Api.cash;
+import static dev.counterpost.Api.payment;
 import static dev.counterpost.Api.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,6 +43,10 @@ class RandomOperationsTest {
         WITHDRAW,
         TRANSFER,
         REVERSE,
+        AUTHORIZE,
+        CAPTURE,
+        VOID,
+        REFUND,
         REPEAT
     }
 
@@ -52,7 +57,27 @@ class RandomOperationsTest {
 
     record Moved(String id, int from, int to, long amount) {}
 
-    /** The model: balances by account, and which movements can still be reversed. {@code OUTSIDE} is settlement. */
+    /** A payment in the model. {@code captured} is what the payee got, or {@code OPEN}. */
+    private static final class Hold {
+
+        static final long OPEN = -1;
+
+        final String id;
+        final int payer;
+        final int payee;
+        final long amount;
+        long captured = OPEN;
+        long refunded;
+
+        Hold(String id, int payer, int payee, long amount) {
+            this.id = id;
+            this.payer = payer;
+            this.payee = payee;
+            this.amount = amount;
+        }
+    }
+
+    /** The model: available balances by account, and which movements can still be reversed. {@code OUTSIDE} is settlement. */
     private final class Run {
 
         static final int OUTSIDE = -1;
@@ -61,6 +86,7 @@ class RandomOperationsTest {
         final long[] balances = new long[ACCOUNTS];
         final List<Moved> moved = new ArrayList<>();
         final List<String> reversed = new ArrayList<>();
+        final List<Hold> holds = new ArrayList<>();
         final List<Request> requests = new ArrayList<>();
 
         void execute(Step step) {
@@ -81,6 +107,17 @@ class RandomOperationsTest {
                 case REVERSE -> {
                     if (!moved.isEmpty()) {
                         reverse(moved.get(step.pick() % moved.size()));
+                    }
+                }
+                case AUTHORIZE -> authorize(step);
+                case CAPTURE, VOID, REFUND -> {
+                    if (!holds.isEmpty()) {
+                        Hold hold = holds.get(step.pick() % holds.size());
+                        switch (step.action()) {
+                            case CAPTURE -> capture(hold, step.amount());
+                            case VOID -> voidHold(hold);
+                            default -> refund(hold, step.amount());
+                        }
                     }
                 }
                 case REPEAT -> {
@@ -109,6 +146,49 @@ class RandomOperationsTest {
             if (allowed) {
                 apply(original.to(), original.from(), original.amount());
                 reversed.add(original.id());
+            }
+        }
+
+        private void authorize(Step step) {
+            boolean allowed = step.from() != step.to() && balances[step.from()] >= step.amount();
+            Response response = send(
+                    "/v1/payments", payment(accounts.get(step.from()), accounts.get(step.to()), step.amount(), "EUR"));
+            assertThat(response.status()).isEqualTo(allowed ? 201 : 422);
+            if (allowed) {
+                balances[step.from()] -= step.amount();
+                holds.add(new Hold(response.text("id"), step.from(), step.to(), step.amount()));
+            }
+        }
+
+        private void capture(Hold hold, long amount) {
+            boolean allowed = hold.captured == Hold.OPEN && amount <= hold.amount;
+            Response response = send("/v1/payments/" + hold.id + "/captures", Map.of("amount", amount));
+            assertThat(response.status()).isEqualTo(allowed ? 201 : 422);
+            if (allowed) {
+                hold.captured = amount;
+                balances[hold.payee] += amount;
+                balances[hold.payer] += hold.amount - amount;
+            }
+        }
+
+        private void voidHold(Hold hold) {
+            boolean allowed = hold.captured == Hold.OPEN;
+            Response response = send("/v1/payments/" + hold.id + "/void", Map.of());
+            assertThat(response.status()).isEqualTo(allowed ? 201 : 422);
+            if (allowed) {
+                hold.captured = 0;
+                balances[hold.payer] += hold.amount;
+            }
+        }
+
+        private void refund(Hold hold, long amount) {
+            boolean allowed = hold.captured - hold.refunded >= amount && balances[hold.payee] >= amount;
+            Response response = send("/v1/payments/" + hold.id + "/refunds", Map.of("amount", amount));
+            assertThat(response.status()).isEqualTo(allowed ? 201 : 422);
+            if (allowed) {
+                hold.refunded += amount;
+                balances[hold.payee] -= amount;
+                balances[hold.payer] += amount;
             }
         }
 
@@ -168,6 +248,6 @@ class RandomOperationsTest {
                 .as(Step::new)
                 .list()
                 .ofMinSize(1)
-                .ofMaxSize(25);
+                .ofMaxSize(40);
     }
 }

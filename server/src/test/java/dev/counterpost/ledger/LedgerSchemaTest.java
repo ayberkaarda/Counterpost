@@ -172,6 +172,9 @@ class LedgerSchemaTest {
             strings = {
                 "update account set posted = 1",
                 "update account set held = 0",
+                "insert into payment (id, payer, payee, currency, amount, status) values ('x', 'a', 'b', 'EUR', 1, 'CAPTURED')",
+                "delete from payment",
+                "update payment set amount = 1",
                 "update account set closed_until = now()",
                 "insert into account (id, type, currency, name, posted) values ('CHEAT', 'CUSTOMER', 'EUR', 'x', 5)",
                 "alter table ledger_entry disable trigger all",

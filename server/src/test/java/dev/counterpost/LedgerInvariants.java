@@ -37,6 +37,22 @@ public final class LedgerInvariants {
                         """))
                 .as("entries with a wrong running balance or time")
                 .isZero();
+        assertThat(count(jdbc, """
+                        select count(*) from account a
+                         where a.held <> (select coalesce(sum(p.amount), 0) from payment p
+                                           where p.payer = a.id and p.status = 'AUTHORIZED')
+                        """))
+                .as("accounts whose hold differs from their open payments")
+                .isZero();
+        assertThat(count(jdbc, """
+                        select count(*) from payment p
+                          left join (select t.payment_id,
+                                            sum(abs(e.amount)) filter (where t.kind = 'CAPTURE') / 2 as captured,
+                                            sum(abs(e.amount)) filter (where t.kind = 'REFUND') / 2 as refunded
+                                       from ledger_transaction t join ledger_entry e on e.transaction_id = t.id
+                                      where t.payment_id is not null group by t.payment_id) l on l.payment_id = p.id
+                         where p.captured <> coalesce(l.captured, 0) or p.refunded <> coalesce(l.refunded, 0)
+                        """)).as("payments that differ from the ledger").isZero();
         assertThat(count(jdbc, "select count(*) from account where type = 'CUSTOMER' and posted - held < 0"))
                 .as("overdrawn accounts")
                 .isZero();
