@@ -1,10 +1,16 @@
 package dev.counterpost;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -19,6 +25,7 @@ public class Infrastructure {
 
     @SuppressWarnings("resource") // Stopped by Testcontainers when the JVM exits.
     private static PostgreSQLContainer postgres() {
+        connectToDocker();
         PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE)
                 .withDatabaseName("counterpost")
                 .withUsername("postgres")
@@ -34,6 +41,21 @@ public class Infrastructure {
                 "COUNTERPOST_DB_OWNER", "counterpost_owner",
                 "COUNTERPOST_DB_OWNER_PASSWORD", "owner"));
         return postgres;
+    }
+
+    /**
+     * Test processes start at the same moment, and on Windows the pipe of the Docker engine refuses a connection while
+     * it is busy with another one. Testcontainers does not try again, so the processes take turns.
+     */
+    private static void connectToDocker() {
+        Path lock = Path.of("build", "docker-connection.lock");
+        try (FileChannel channel = FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                FileLock turn = channel.lock()) {
+            assert turn.isValid();
+            DockerClientFactory.instance().client();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public static PostgreSQLContainer database() {

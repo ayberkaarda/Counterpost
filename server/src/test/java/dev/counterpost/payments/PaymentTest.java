@@ -174,6 +174,7 @@ class PaymentTest {
         expect(201, api.send("/v1/deposits", cash(payee, 1000_00, "EUR")));
         List<Response> responses = Parallel.run(Collections.nCopies(20, () -> refund(id, 30_00)));
         assertThat(responses).filteredOn(response -> response.status() == 201).hasSize(3);
+        assertLosers(responses, "amount_exceeds_capture");
         assertBalance(payer, 490_00, 0);
     }
 
@@ -182,6 +183,7 @@ class PaymentTest {
         List<Response> responses = Parallel.run(
                 Collections.nCopies(20, () -> api.send("/v1/payments", payment(payer, payee, 90_00, "EUR"))));
         assertThat(responses).filteredOn(response -> response.status() == 201).hasSize(5);
+        assertLosers(responses, "insufficient_funds");
         assertBalance(payer, 500_00, 450_00);
     }
 
@@ -260,7 +262,11 @@ class PaymentTest {
                 "update payment set status = 'CAPTURED', captured = 100, closed_at = clock_timestamp() where id = :id",
                 "update payment set refunded = 5 where id = :id",
                 "update payment set status = 'EXPIRED', closed_at = 'infinity' where id = :id",
-                "update payment set status = 'EXPIRED', closed_at = authorized_at where id = :id"
+                "update payment set status = 'EXPIRED', closed_at = authorized_at where id = :id",
+                "update payment set status = 'EXPIRED', closed_at = clock_timestamp() where id = :id",
+                "update payment set status = 'EXPIRED', closed_at = expires_at where id = :id",
+                "update payment set status = 'VOIDED', closed_at = authorized_at + interval '1 microsecond' "
+                        + "- interval '1 hour' where id = :id"
             })
     void theDatabaseRefusesAPaymentThatDoesNotMatchTheLedger(String sql) {
         String id = authorize(180_00).text("id");
@@ -268,6 +274,82 @@ class PaymentTest {
                         status -> jdbc.sql(sql).param("id", id).update()))
                 .isInstanceOf(RuntimeException.class);
         assertBalance(payer, 500_00, 180_00);
+    }
+
+    /** Forces the check while the refund has no entries yet, and adds them afterwards. */
+    @Test
+    void theDatabaseRefusesARefundThatThePaymentDoesNotKnow() {
+        String id = authorize(180_00).text("id");
+        expect(201, capture(id, null));
+        String refund = "txn_" + id.substring(4);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    insertRefund(id, refund);
+                    jdbc.sql("set constraints payment_matches_ledger immediate").update();
+                    insertEntry(refund, payee, -30_00);
+                    insertEntry(refund, payer, 30_00);
+                }))
+                .hasStackTraceContaining("the ledger says 18000 and 3000");
+        assertBalance(payee, 180_00, 0);
+    }
+
+    @Test
+    void theDatabaseRefusesARefundThatChargesThePayer() {
+        String id = authorize(180_00).text("id");
+        expect(201, capture(id, null));
+        String refund = "txn_" + id.substring(4);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                    jdbc.sql("update payment set refunded = 30 where id = :id")
+                            .param("id", id)
+                            .update();
+                    insertRefund(id, refund);
+                    insertEntry(refund, payer, -30);
+                    insertEntry(refund, payee, 30);
+                }))
+                .hasStackTraceContaining("payment " + id + " says");
+    }
+
+    @Test
+    void theDatabaseRefusesAHoldBeforeAReportedBalance() {
+        String reported = api.read("/v1/accounts/" + payer + "/balance").text("asOf");
+        assertThatThrownBy(() -> insertPayment(payee, "timestamptz '" + reported + "'"))
+                .hasMessageContaining("closed until after");
+        assertThat(api.read("/v1/accounts/" + payer + "/balance?asOf={at}", reported)
+                        .number("held"))
+                .isZero();
+        assertThatThrownBy(() -> insertPayment("SYS-SETTLE-EUR", "clock_timestamp()"))
+                .hasMessageContaining("between customers");
+    }
+
+    private void insertPayment(String to, String at) {
+        jdbc.sql("""
+                        insert into payment (id, payer, payee, currency, amount, authorized_at, expires_at)
+                        values ('pay_FORGED0000000000', :payer, :payee, 'EUR', 5, %s, now() + interval '1 day')
+                        """.formatted(at)).param("payer", payer).param("payee", to).update();
+    }
+
+    private void insertRefund(String payment, String refund) {
+        jdbc.sql("""
+                        insert into ledger_transaction (id, kind, currency, payment_id, posted_at)
+                        values (:refund, 'REFUND', 'EUR', :payment, clock_timestamp())
+                        """).param("refund", refund).param("payment", payment).update();
+    }
+
+    private void insertEntry(String refund, String account, long amount) {
+        jdbc.sql("""
+                        insert into ledger_entry (transaction_id, account_id, currency, amount)
+                        values (:refund, :account, 'EUR', :amount)
+                        """)
+                .param("refund", refund)
+                .param("account", account)
+                .param("amount", amount)
+                .update();
+    }
+
+    private static void assertLosers(List<Response> responses, String code) {
+        assertThat(responses).filteredOn(response -> response.status() != 201).allSatisfy(response -> {
+            assertThat(response.status()).isEqualTo(422);
+            assertThat(response.text("code")).isEqualTo(code);
+        });
     }
 
     @Test
