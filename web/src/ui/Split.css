@@ -1,0 +1,68 @@
+.tone-paid {
+  background-color: var(--paid);
+}
+.tone-available {
+  background-color: var(--available);
+}
+.tone-held {
+  background-color: var(--held);
+  background-image: var(--held-texture);
+}
+.tone-gone {
+  background-color: var(--gone);
+}
+
+.split {
+  display: flex;
+  gap: 3px;
+  height: 3.5rem;
+  border-radius: 0.625rem;
+  overflow: hidden;
+}
+
+.split-part {
+  flex: 1 1 0;
+  min-width: 2px;
+}
+
+/* The same bar as a mark in a table row. */
+.split-small .split {
+  gap: 2px;
+  height: 0.75rem;
+  border-radius: 0.25rem;
+}
+
+/* The texture must be dense enough to be seen in a small bar, also on a highlighted row. */
+.split-small .tone-held {
+  background-image: repeating-linear-gradient(135deg, var(--swatch) 0 1px, transparent 1px 5px);
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.legend li > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.legend strong {
+  margin-left: auto;
+  text-align: right;
+}
+
+.swatch {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--swatch);
+  border-radius: 4px;
+}

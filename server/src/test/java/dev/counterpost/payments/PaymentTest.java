@@ -211,6 +211,22 @@ class PaymentTest {
     }
 
     @Test
+    void theTimelineNamesWhatWasReleasedAndWhatThePayeeKeeps() {
+        String id = authorize(180_00).text("id");
+        expect(201, capture(id, 142_50L));
+        expect(201, refund(id, 30_00));
+        expect(201, refund(id, 12_50));
+        assertThat(timeline(id))
+                .extracting(event -> event.path("released").asLong() + " "
+                        + event.path("paid").asLong())
+                .containsExactly("0 0", "3750 14250", "0 11250", "0 10000");
+
+        String voided = authorize(50_00).text("id");
+        expect(201, api.send("/v1/payments/" + voided + "/void", Map.of()));
+        assertThat(timeline(voided).get(1).path("released").asLong()).isEqualTo(50_00);
+    }
+
+    @Test
     void theTimelineNamesTheRequestAndCountsItsRepetitions() {
         String id = authorize(180_00).text("id");
         String path = "/v1/payments/" + id + "/captures";
@@ -246,6 +262,8 @@ class PaymentTest {
         }
         ids.remove(2);
         assertThat(open).isEqualTo(ids);
+        assertThat(api.read("/v1/payments?payer=" + payee).body().path("items").size())
+                .isZero();
         assertThat(api.read("/v1/payments?account=" + payee)
                         .body()
                         .path("items")

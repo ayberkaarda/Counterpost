@@ -1,0 +1,92 @@
+.account-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The controls keep their place in the line while the account is loading. */
+.account-head {
+  min-height: 4.25rem;
+}
+
+.as-of,
+.as-of-other {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.as-of label {
+  white-space: nowrap;
+}
+
+.as-of > select {
+  flex: 0 1 13rem;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.account-actions .button {
+  padding-inline: 0.75rem;
+}
+
+.account-held {
+  margin-top: 0.75rem;
+}
+
+.account-held strong {
+  color: var(--ink);
+}
+
+.account-no-balance {
+  height: clamp(17rem, 27vw, 25rem);
+}
+
+.account-ledger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2.75rem 3.5rem;
+  padding-top: 3rem;
+}
+
+.account-side {
+  flex: 1 1 23.125rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+@media (max-width: 47.99rem) {
+  .account-controls,
+  .as-of,
+  .as-of-other {
+    width: 100%;
+  }
+  .as-of {
+    flex-wrap: wrap;
+  }
+  .as-of > select {
+    flex: 1 1 0;
+  }
+  .as-of-other {
+    flex-wrap: wrap;
+  }
+  .as-of-other .control {
+    flex: 1 1 100%;
+  }
+  .account-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}

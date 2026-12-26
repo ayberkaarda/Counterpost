@@ -5,6 +5,7 @@ import dev.counterpost.domain.Journal;
 import dev.counterpost.domain.Money;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A ledger transaction. Amounts are signed minor units and sum to zero.
@@ -17,10 +18,10 @@ public record PostedTransaction(
         String id,
         Journal.Kind kind,
         String currency,
-        String reference,
-        String reverses,
-        String reversedBy,
-        String paymentId,
+        @Nullable String reference,
+        @Nullable String reverses,
+        @Nullable String reversedBy,
+        @Nullable String paymentId,
         Instant postedAt,
         List<Entry> entries) {
 

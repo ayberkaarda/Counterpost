@@ -2,6 +2,7 @@ package dev.counterpost.payments;
 
 import dev.counterpost.domain.Payment;
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A payment as clients see it. Amounts are in minor units.
@@ -20,7 +21,7 @@ public record PaymentView(
         long captured,
         long refunded,
         long refundable,
-        String reference,
+        @Nullable String reference,
         Instant authorizedAt,
         Instant expiresAt,
-        Instant closedAt) {}
+        @Nullable Instant closedAt) {}

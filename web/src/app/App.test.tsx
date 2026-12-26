@@ -1,0 +1,117 @@
+import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { expect, it } from 'vitest';
+import { answersTo, button, escape, noAnswer, open } from '../test/console';
+import { deposit, hold, problem, service } from '../test/service';
+
+const captures = (...answers: (() => Response)[]) => answersTo('/v1/payments/:id/captures', ...answers);
+const captured = { ...hold, status: 'CAPTURED', captured: 15_000, refundable: 15_000 };
+
+it('starts on Cancel, closes with Escape and gives the focus back', async () => {
+  const user = open('/accounts/CUST-0417');
+  const opener = await button(/^Capture pay_HOLD/);
+  await user.click(opener);
+  expect(await button('Cancel')).toHaveFocus();
+  escape();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+});
+
+it('sends nothing until the amount is right', async () => {
+  const sent = captures(() => HttpResponse.json(captured, { status: 201 }));
+  const user = open('/accounts/CUST-0417');
+  await user.click(await button(/^Capture pay_HOLD/));
+  const amount = screen.getByLabelText('Amount to capture, EUR');
+  for (const [text, complaint] of [
+    ['210.01', /The hold is 210\.00/],
+    ['10.005', /Write an amount like 1250\.00/],
+    ['1,250', /Write an amount like 1250\.00/],
+  ] as const) {
+    await user.clear(amount);
+    await user.type(amount, `${text}{Enter}`);
+    expect(await screen.findByText(complaint)).toBeInTheDocument();
+    expect(amount).toBeInvalid();
+  }
+  expect(sent).toEqual([]);
+
+  await user.clear(amount);
+  await user.type(amount, '150');
+  expect(screen.getByText(/150\.00 goes to CUST-2310/)).toBeInTheDocument();
+  await user.click(await button(/^Capture 150\.00 EUR/));
+  expect(await screen.findByText('The rest of 210.00 is available again.')).toBeInTheDocument();
+  expect(sent.map(({ body }) => body)).toEqual([{ amount: 15_000 }]);
+});
+
+it('stays open after a lost answer and repeats the same request', async () => {
+  const sent = captures(noAnswer, () =>
+    HttpResponse.json(captured, { status: 201, headers: { 'Idempotency-Replayed': 'true' } }),
+  );
+  const user = open('/accounts/CUST-0417');
+  await user.click(await button(/^Capture pay_HOLD/));
+  await user.click(await button(/^Capture 210\.00 EUR/));
+  expect(await screen.findByRole('heading', { name: 'No answer yet' })).toBeInTheDocument();
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(sent[0]?.key ?? 'no key')).toBeInTheDocument();
+  await user.click(dialog.getByRole('button', { name: /^Send again/ }));
+  expect(await screen.findByText('Sent twice, moved once.')).toBeInTheDocument();
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});
+
+it('says in words why the service refused', async () => {
+  captures(() => problem(422, 'payment_not_authorized', 'Payment pay_HOLD is VOIDED.'));
+  const user = open('/accounts/CUST-0417');
+  await user.click(await button(/^Capture pay_HOLD/));
+  await user.click(await button(/^Capture 210\.00 EUR/));
+  expect(await screen.findByRole('heading', { name: 'Not captured' })).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('The hold is no longer open');
+  await user.click(await button('Close'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('offers no action to somebody who may only read', async () => {
+  open('/accounts/CUST-0417', false);
+  expect(await screen.findByRole('link', { name: hold.id })).toBeInTheDocument();
+  expect(await screen.findByText('Sum of both entries')).toBeInTheDocument();
+  for (const name of [
+    /^Capture/,
+    /^Void/,
+    'Deposit',
+    'Withdraw',
+    'Transfer',
+    'Authorize payment',
+    'Reverse',
+  ]) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
+});
+
+it('offers a reversal only for what can be reversed', async () => {
+  const user = open('/accounts/CUST-0417');
+  expect(await button('Reverse')).toBeEnabled();
+  service.use(
+    http.post('*/v1/transactions/:id/reversals', () => problem(409, 'already_reversed', 'It was reversed.')),
+    http.get('*/v1/transactions/:id', () => HttpResponse.json({ ...deposit, reversedBy: 'txn_OTHER' })),
+  );
+  await user.click(await button('Reverse'));
+  await user.click(await button(/^Reverse 1,000\.00 EUR/));
+  expect(await screen.findByRole('heading', { name: 'Not reversed' })).toBeInTheDocument();
+  await user.click(await button('Close'));
+  expect(await screen.findByText(/txn_OTHER/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reverse' })).not.toBeInTheDocument();
+});
+
+it('keeps the page and offers a sign in when the session has ended', async () => {
+  service.use(http.get('*/v1/accounts/:id', () => problem(401, 'unauthenticated')));
+  open('/accounts/CUST-0417');
+  expect(await screen.findByText(/session has ended/i)).toBeInTheDocument();
+  expect(await button('Sign in')).toBeEnabled();
+});
+
+it('tells an account that does not exist from one that cannot be loaded', async () => {
+  service.use(http.get('*/v1/accounts/:id', () => problem(404, 'not_found')));
+  open('/accounts/CUST-9999');
+  expect(await screen.findByRole('heading', { name: 'Not found' })).toBeInTheDocument();
+  expect(screen.getByText(/no account CUST-9999/)).toBeInTheDocument();
+});

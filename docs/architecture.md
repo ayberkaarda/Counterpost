@@ -4,12 +4,13 @@ Counterpost is a payment service whose balances are always backed by an append-o
 
 ## Shape
 
-One Spring Boot process, one PostgreSQL database, one Kafka topic. The code is split in two Gradle modules so that the boundary is checked by the compiler, not by convention:
+One Spring Boot process, one PostgreSQL database, one Kafka topic. The service is split in two Gradle modules so that the boundary is checked by the compiler, not by convention. The console is a client like any other:
 
 | Module | Contents | May depend on |
 |---|---|---|
 | `domain` | Money, journals, payments and their rules | The JDK only |
 | `server` | HTTP, SQL, Kafka, security, scheduling | `domain`, Spring |
+| `web` | The console, static files behind nginx ([ADR-0011](adr/0011-web-console.md)) | The public API |
 
 Inside `server` each package owns its tables. Architecture tests fail the build when a package reaches into another one that it should not know.
 
@@ -60,7 +61,9 @@ Every operation runs in one `READ COMMITTED` transaction and takes row locks bef
 
 All writers follow the same order, so two operations on the same accounts wait for each other instead of deadlocking. Deadlocks and serialization failures are still retried a bounded number of times.
 
-`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back.
+`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back. The statement as of a time closes the account in the same way, so its entries always add up to that balance.
+
+No balance goes beyond 2^53 - 1 minor units in either direction (`account_balance_limit`). Browsers and many other clients read JSON numbers as doubles, which are exact only up to there.
 
 ## Reconciliation
 
@@ -83,14 +86,3 @@ Every call under `/v1` needs an access token with the scope for the kind of work
 | Two transfers in opposite directions | Same lock order, so no deadlock |
 | Capture races with void or expiry | Both lock the payment row; the second sees the final state and is refused |
 | Settlement file disagrees with the ledger | The mismatch is reported; the ledger is never changed by reconciliation |
-
-## Plan
-
-| Phase | Scope |
-|---|---|
-| 1 | Accounts, ledger schema, invariants, deposits and withdrawals, balances and statements |
-| 2 | Transfers, reversals, idempotency, concurrency control |
-| 3 | Holds, capture, void, expiry, refunds |
-| 4 | Outbox, Kafka events, idempotent consumer |
-| 5 | Reconciliation, security, observability, load tests |
-| 6 | Web console |

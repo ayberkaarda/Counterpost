@@ -70,7 +70,8 @@
           "expr": "max(counterpost_outbox_waiting)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 2,
@@ -130,7 +131,8 @@
           "expr": "max(counterpost_outbox_age_milliseconds)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 3,
@@ -190,7 +192,8 @@
           "expr": "sum(increase(http_server_requests_milliseconds_count{status=~\"5..\"}[5m])) or vector(0)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 4,
@@ -211,7 +214,16 @@
         "defaults": {
           "unit": "short",
           "min": 0,
-          "custom": {}
+          "custom": {},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -233,7 +245,8 @@
           "expr": "sum(increase(counterpost_idempotency_replays_total[5m])) or vector(0)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 5,
@@ -258,6 +271,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -281,7 +303,8 @@
           "expr": "sum by (kind) (rate(counterpost_ledger_transactions_total[1m]))",
           "legendFormat": "{{kind}}"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 6,
@@ -306,6 +329,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -347,7 +379,8 @@
           "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_milliseconds_bucket{uri=~\"/v1/.*\"}[1m])))",
           "legendFormat": "p99"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 7,
@@ -372,6 +405,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -395,7 +437,8 @@
           "expr": "sum by (status) (rate(http_server_requests_milliseconds_count{uri=~\"/v1/.*\"}[1m]))",
           "legendFormat": "{{status}}"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 8,
@@ -420,6 +463,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -452,7 +504,8 @@
           "expr": "sum(hikaricp_connections_pending)",
           "legendFormat": "requests waiting"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 9,
@@ -477,6 +530,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -500,7 +562,8 @@
           "expr": "sum(rate(counterpost_transaction_conflicts_total[5m]))",
           "legendFormat": "conflicts"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 10,
@@ -525,6 +588,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -548,7 +620,8 @@
           "expr": "sum(increase(counterpost_payments_expired_total[5m]))",
           "legendFormat": "in 5 minutes"
         }
-      ]
+      ],
+      "interval": "15s"
     },
     {
       "id": 11,
@@ -573,6 +646,15 @@
             "lineWidth": 2,
             "fillOpacity": 8,
             "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -596,7 +678,8 @@
           "expr": "sum(jvm_memory_used_bytes{area=\"heap\"} or jvm_memory_used_bytes{jvm_memory_type=\"heap\"})",
           "legendFormat": "used"
         }
-      ]
+      ],
+      "interval": "15s"
     }
   ]
 }

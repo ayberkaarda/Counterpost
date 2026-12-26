@@ -1,0 +1,73 @@
+.payments-head {
+  margin-bottom: 2rem;
+}
+
+.payments-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.payments-filter .control {
+  width: 13rem;
+}
+
+.payments-filter select.control {
+  width: 8.5rem;
+}
+
+.payments-filter select + .button {
+  margin-left: 0.25rem;
+}
+
+.payments-filter input + label {
+  margin-left: 0.875rem;
+}
+
+.payments th:nth-child(1) {
+  width: 13%;
+}
+.payments th:nth-child(2) {
+  width: 19%;
+}
+.payments th:nth-child(3),
+.payments th:nth-child(4) {
+  width: 13%;
+}
+.payments th:nth-child(5) {
+  width: 8%;
+}
+.payments th:nth-child(6) {
+  width: 11%;
+}
+.payments th:nth-child(7),
+.payments th:nth-child(8) {
+  width: 9%;
+}
+.payments th:nth-child(9) {
+  width: 5%;
+}
+
+@media (max-width: 47.99rem) {
+  .payments-filter {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    width: 100%;
+  }
+  .payments-filter .control,
+  .payments-filter select.control {
+    width: 100%;
+  }
+  .payments-filter input {
+    grid-column: 2 / -1;
+  }
+  .payments-filter input + label,
+  .payments-filter select + .button {
+    margin-left: 0;
+  }
+}
+
+.payments-side {
+  margin: -1rem 0 1.25rem;
+}

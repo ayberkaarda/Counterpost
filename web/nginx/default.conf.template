@@ -1,0 +1,38 @@
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # The API is on the same origin, so the browser needs no CORS.
+    # The name is resolved for each request, because the service may get a new address when it is recreated.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $api ${API};
+
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${AUTH_ORIGIN}; frame-src ${AUTH_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+
+    location ~ ^/(v1|openapi)(/|$) {
+        proxy_pass $api;
+        # The console shows a lost answer when the server fails. A silent second attempt by the proxy would hide it.
+        proxy_next_upstream off;
+        proxy_read_timeout 30s;
+        client_max_body_size 11m;
+    }
+
+    location = /config.json {
+        default_type application/json;
+        return 200 '{"issuer":"${AUTH_ORIGIN}/realms/counterpost","sampleData":${SAMPLE_DATA}}';
+    }
+
+    location /assets/ {
+        # File names contain a hash of the content. add_header here would drop the headers above, so expires is used.
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}

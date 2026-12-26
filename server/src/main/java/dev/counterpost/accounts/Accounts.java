@@ -14,6 +14,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -189,6 +191,14 @@ public class Accounts {
                 .query((rs, row) -> Optional.ofNullable(rs.getObject("until", OffsetDateTime.class))
                         .map(OffsetDateTime::toInstant))
                 .single();
+    }
+
+    /** Like {@link #closeUntil}, but refuses a time in the future. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Instant requireClosedUntil(AccountId id, @Nullable Instant until) {
+        return closeUntil(id, until == null ? null : until.truncatedTo(ChronoUnit.MICROS))
+                .orElseThrow(
+                        () -> new ApiException(HttpStatus.BAD_REQUEST, "as_of_in_future", "asOf is in the future."));
     }
 
     @Transactional(readOnly = true)

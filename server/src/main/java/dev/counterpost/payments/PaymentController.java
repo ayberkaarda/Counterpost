@@ -124,15 +124,19 @@ class PaymentController {
         return create(http, key, request, () -> service.refund(id, request.amount(), request.reference()));
     }
 
-    /** Payments, newest first. {@code account} finds those where it pays or is paid. */
+    /**
+     * Payments, newest first. {@code account} finds those where it pays or is paid, {@code payer} only those
+     * that it pays.
+     */
     @GetMapping
     Page<PaymentView> list(
             @RequestParam(required = false) @Pattern(regexp = AccountId.FORMAT) String account,
+            @RequestParam(required = false) @Pattern(regexp = AccountId.FORMAT) String payer,
             @RequestParam(required = false) Payment.Status status,
             @RequestParam(required = false) @Positive Long cursor,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
         long before = cursor == null ? Long.MAX_VALUE : cursor;
-        return Page.of(payments.list(account, status, before, limit + 1), limit, PaymentStore.Row::seq)
+        return Page.of(payments.list(account, payer, status, before, limit + 1), limit, PaymentStore.Row::seq)
                 .map(PaymentStore.Row::payment);
     }
 

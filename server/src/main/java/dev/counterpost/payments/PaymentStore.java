@@ -117,16 +117,18 @@ class PaymentStore {
 
     /** Payments, newest first, with a sequence number below {@code before}. Null filters match everything. */
     @Transactional(readOnly = true)
-    public List<Row> list(String account, Payment.Status status, long before, int limit) {
+    public List<Row> list(String account, String payer, Payment.Status status, long before, int limit) {
         return jdbc.sql("select " + COLUMNS + """
                          from payment
                         where seq < :before
                           and (cast(:account as text) is null or payer = :account or payee = :account)
+                          and (cast(:payer as text) is null or payer = :payer)
                           and (cast(:status as text) is null or status = :status)
                         order by seq desc limit :limit
                         """)
                 .param("before", before)
                 .param("account", account)
+                .param("payer", payer)
                 .param("status", status == null ? null : status.name())
                 .param("limit", limit)
                 .query((rs, row) -> new Row(rs.getLong("seq"), view(rs)))
@@ -177,6 +179,10 @@ class PaymentStore {
     public List<TimelineEvent> timeline(String paymentId) {
         return jdbc.sql("""
                         select e.type, e.amount, e.occurred_at, e.transaction_id,
+                               case when e.type in ('CAPTURED', 'VOIDED', 'EXPIRED') then e.held_before - e.held_after
+                                    else 0 end - case when e.type = 'CAPTURED' then e.amount else 0 end as released,
+                               sum(case e.type when 'CAPTURED' then e.amount when 'REFUNDED' then -e.amount else 0 end)
+                                   over (order by e.id)::bigint as paid,
                                e.posted_before, e.held_before, e.posted_after, e.held_after,
                                r.operation, r.key, r.status, r.received_count, r.last_received_at, e.xid::text as xid
                           from payment_event e left join idempotency_record r on r.xid = e.xid
@@ -186,6 +192,8 @@ class PaymentStore {
                 .query((rs, row) -> new TimelineEvent(
                         TimelineEvent.Type.valueOf(rs.getString("type")),
                         rs.getLong("amount"),
+                        rs.getLong("released"),
+                        rs.getLong("paid"),
                         instant(rs, "occurred_at"),
                         rs.getString("transaction_id"),
                         new TimelineEvent.Balances(

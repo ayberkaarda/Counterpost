@@ -1,0 +1,11 @@
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 38rem;
+}
+
+.message .button {
+  margin-top: 0.75rem;
+}

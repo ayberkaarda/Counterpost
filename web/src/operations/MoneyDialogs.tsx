@@ -1,0 +1,273 @@
+import { useState } from 'react';
+import type { Account, Transaction } from '../api/queries';
+import { formatMinor } from '../money/money';
+import type { Done } from './commands';
+import { AccountField, useOtherAccount } from './AccountField';
+import { AmountField, ReferenceField, referenceOf, useAmount } from './fields';
+import { OperationDialog } from './OperationDialog';
+
+interface Props<K extends 'deposit' | 'withdraw' | 'transfer' | 'authorize'> {
+  account: Account;
+  onDone: (outcome: Done<K>) => void;
+  onClose: () => void;
+}
+
+const statementOf = (id: string) => ({ name: `the statement of ${id}`, path: `/accounts/${id}` });
+
+const TWO_ENTRIES = 'It is recorded as two entries that add up to zero.';
+
+/** Money that comes in from outside or goes out. */
+export function CashDialog({
+  kind,
+  account,
+  onDone,
+  onClose,
+}: Props<'deposit' | 'withdraw'> & { kind: 'deposit' | 'withdraw' }) {
+  const { currency } = account;
+  const deposit = kind === 'deposit';
+  const available = formatMinor(account.available, currency);
+  const amount = useAmount(
+    currency,
+    deposit ? undefined : { minor: account.available, over: `Only ${available} is available.` },
+  );
+  const [reference, setReference] = useState('');
+  const figure = amount.minor === null ? null : formatMinor(amount.minor, currency);
+  const verb = deposit ? 'Deposit' : 'Withdraw';
+
+  return (
+    <OperationDialog
+      kind={kind}
+      target={account.id}
+      title={`${verb} ${deposit ? 'to' : 'from'} ${account.id}`}
+      lead={deposit ? 'Money comes from the settlement account.' : `Available: ${available} ${currency}`}
+      notDone={deposit ? 'Not deposited' : 'Not withdrawn'}
+      action={figure === null ? verb : `${verb} ${figure} ${currency}`}
+      acting={deposit ? 'Depositing…' : 'Withdrawing…'}
+      deed={`${kind} ${figure ?? ''} ${currency} ${deposit ? 'to' : 'from'} ${account.id}`}
+      where={statementOf(account.id)}
+      read={() => {
+        const minor = amount.check();
+        return minor === null
+          ? null
+          : { accountId: account.id, amount: minor, currency, ...referenceOf(reference) };
+      }}
+      onDone={onDone}
+      onClose={onClose}
+    >
+      <div className="dialog-fields">
+        <AmountField
+          label={`Amount to ${kind}`}
+          currency={currency}
+          amount={amount}
+          hint={deposit ? 'No upper limit on this account' : `Up to ${available}`}
+        />
+        <ReferenceField value={reference} onChange={setReference} />
+      </div>
+      <div className="dialog-words">
+        <p>
+          {figure === null
+            ? 'Nothing is sent until the amount is right.'
+            : `${account.id} goes ${deposit ? 'up' : 'down'} by ${figure}. The other side is the settlement account.`}
+        </p>
+        <p className="soft">{TWO_ENTRIES}</p>
+      </div>
+    </OperationDialog>
+  );
+}
+
+export function TransferDialog({ account, onDone, onClose }: Props<'transfer'>) {
+  const { currency } = account;
+  const available = formatMinor(account.available, currency);
+  const to = useOtherAccount(account);
+  const amount = useAmount(currency, {
+    minor: account.available,
+    over: `Only ${available} is available.`,
+  });
+  const [reference, setReference] = useState('');
+  const figure = amount.minor === null ? null : formatMinor(amount.minor, currency);
+
+  return (
+    <OperationDialog
+      kind="transfer"
+      target={account.id}
+      title={`Transfer from ${account.id}`}
+      lead={`Available: ${available} ${currency}`}
+      notDone="Not transferred"
+      action={figure === null ? 'Transfer' : `Transfer ${figure} ${currency}`}
+      acting="Transferring…"
+      deed={`transfer ${figure ?? ''} ${currency} from ${account.id} to ${to.account?.id ?? ''}`}
+      where={statementOf(account.id)}
+      read={() => {
+        const minor = amount.check();
+        const other = to.check();
+        if (minor === null || other === null) return null;
+        return {
+          fromAccountId: account.id,
+          toAccountId: other.id,
+          amount: minor,
+          currency,
+          ...referenceOf(reference),
+        };
+      }}
+      onDone={onDone}
+      onClose={onClose}
+    >
+      <div className="dialog-fields">
+        <AccountField label="To account" from={account} other={to} />
+        <AmountField
+          label="Amount to transfer"
+          currency={currency}
+          amount={amount}
+          hint={`Up to ${available}`}
+        />
+        <ReferenceField value={reference} onChange={setReference} />
+      </div>
+      <div className="dialog-words">
+        <p>
+          {figure === null || to.account === null
+            ? 'Nothing is sent until the account and the amount are right.'
+            : `${figure} goes from ${account.id} to ${to.account.id}, ${to.account.name}.`}
+        </p>
+        <p className="soft">{TWO_ENTRIES}</p>
+      </div>
+    </OperationDialog>
+  );
+}
+
+const DAY = 24 * 3600;
+const VALIDITY = [
+  [DAY, '1 day'],
+  [7 * DAY, '7 days'],
+  [30 * DAY, '30 days'],
+] as const;
+
+export function AuthorizeDialog({ account, onDone, onClose }: Props<'authorize'>) {
+  const { currency } = account;
+  const available = formatMinor(account.available, currency);
+  const payee = useOtherAccount(account);
+  const amount = useAmount(currency, {
+    minor: account.available,
+    over: `Only ${available} is available.`,
+  });
+  const [validity, setValidity] = useState<number>(7 * DAY);
+  const [reference, setReference] = useState('');
+  const figure = amount.minor === null ? null : formatMinor(amount.minor, currency);
+  const period = VALIDITY.find(([seconds]) => seconds === validity)?.[1] ?? '';
+
+  return (
+    <OperationDialog
+      kind="authorize"
+      target={account.id}
+      title={`Authorize a payment from ${account.id}`}
+      lead={`Available: ${available} ${currency}`}
+      notDone="Not authorized"
+      action={figure === null ? 'Authorize' : `Authorize ${figure} ${currency}`}
+      acting="Authorizing…"
+      deed={`put ${figure ?? ''} ${currency} of ${account.id} on hold for ${payee.account?.id ?? ''}`}
+      once="the money can be put on hold only once"
+      where={{ name: `the holds of ${account.id}`, path: `/accounts/${account.id}` }}
+      read={() => {
+        const minor = amount.check();
+        const other = payee.check();
+        if (minor === null || other === null) return null;
+        return {
+          payerAccountId: account.id,
+          payeeAccountId: other.id,
+          amount: minor,
+          currency,
+          validForSeconds: validity,
+          ...referenceOf(reference),
+        };
+      }}
+      onDone={onDone}
+      onClose={onClose}
+    >
+      <div className="dialog-fields">
+        <AccountField label="Payee" from={account} other={payee} />
+        <AmountField label="Amount to hold" currency={currency} amount={amount} hint={`Up to ${available}`} />
+        <label className="field">
+          <span className="field-label">Hold for</span>
+          <span className="field-row">
+            <select
+              className="control"
+              value={validity}
+              onChange={(event) => {
+                setValidity(Number(event.target.value));
+              }}
+            >
+              {VALIDITY.map(([seconds, words]) => (
+                <option key={seconds} value={seconds}>
+                  {words}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+        <ReferenceField value={reference} onChange={setReference} />
+      </div>
+      <div className="dialog-words">
+        <p>
+          {figure === null || payee.account === null
+            ? 'Nothing is sent until the account and the amount are right.'
+            : `${figure} is put on hold for ${payee.account.id}, ${payee.account.name}. If nobody captures it in ${period}, it becomes available again.`}
+        </p>
+        <p className="soft">A hold lowers available, never posted.</p>
+      </div>
+    </OperationDialog>
+  );
+}
+
+interface ReverseProps {
+  transaction: Transaction;
+  onDone: (outcome: Done<'reverse'>) => void;
+  onClose: () => void;
+}
+
+const REVERSED_KIND: Partial<Record<Transaction['kind'], string>> = {
+  DEPOSIT: 'deposit',
+  WITHDRAWAL: 'withdrawal',
+  TRANSFER: 'transfer',
+};
+
+/** The service reverses only what is not part of a payment, and only once. */
+export function canReverse(transaction: Transaction): boolean {
+  return transaction.reversedBy === null && transaction.kind in REVERSED_KIND;
+}
+
+export function ReverseDialog({ transaction, onDone, onClose }: ReverseProps) {
+  const { currency, entries } = transaction;
+  const [reference, setReference] = useState('');
+  const kind = REVERSED_KIND[transaction.kind] ?? 'transaction';
+  const from = entries.find((entry) => entry.amount > 0);
+  const to = entries.find((entry) => entry.amount < 0);
+  const figure = from ? formatMinor(from.amount, currency) : '';
+
+  return (
+    <OperationDialog
+      kind="reverse"
+      target={transaction.id}
+      title={`Reverse ${transaction.id}`}
+      lead={`A ${kind} of ${figure} ${currency}`}
+      notDone="Not reversed"
+      action={`Reverse ${figure} ${currency}`}
+      acting="Reversing…"
+      deed={`reverse ${transaction.id}, a ${kind} of ${figure} ${currency}`}
+      where={statementOf(from?.accountId ?? '')}
+      correctable={false}
+      read={() => referenceOf(reference)}
+      onDone={onDone}
+      onClose={onClose}
+    >
+      <div className="dialog-fields">
+        <ReferenceField value={reference} onChange={setReference} />
+      </div>
+      <div className="dialog-words">
+        <p>
+          {figure} goes back from {from?.accountId} to {to?.accountId}. The original stays in the ledger, and
+          two new entries cancel it.
+        </p>
+        <p className="soft">A transaction can be reversed only once. You cannot undo a reversal.</p>
+      </div>
+    </OperationDialog>
+  );
+}

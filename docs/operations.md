@@ -4,6 +4,7 @@
 
 | Port | Purpose | Published by Compose |
 |---|---|---|
+| 8090 | Web console, which also forwards `/v1` to the API | Yes, on the loopback address |
 | 8080 | API and its documentation | Yes, on the loopback address |
 | 8081 | `/actuator/health`, `/actuator/prometheus` | No |
 | 8180 | Keycloak of the demo stack | Yes, on the loopback address |
