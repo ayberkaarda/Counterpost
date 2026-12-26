@@ -28,6 +28,12 @@
 - **Yanıt kaybolduğunda dürüst bir ekran.** Bir istek yanıtsız kalırsa konsol, paranın hareket edip etmediğinin bilinmediğini söyler ve aynı isteği aynı anahtarla yeniden gönderir. Ödemenin zaman çizelgesinde bu, iki kez alındı, bir kez hareket etti diye görünür ([ADR-0011](docs/adr/0011-web-console.md)).
 - **Deftere dokunmayan mutabakat.** Takas dosyası defterle karşılaştırılır ve her fark açıklanır. Düzeltme bir insanın kararıdır ([ADR-0009](docs/adr/0009-reconciliation-reports-and-never-corrects.md)).
 
+## Demo
+
+<img src="docs/images/demo.webp" alt="Konsol kaydı: 210,00 tutarındaki blokenin 150,00'si tahsil edilir, yanıt kaybolur, aynı istek yeniden gönderilir ve zaman çizelgesi bunu iki kez alındı, bir kez hareket etti diye gösterir" width="900">
+
+Kayıt, çalışan sisteme bağlı gerçek konsolu gösterir. Servis tahsilatı yapar ama yanıtı tarayıcıya hiç ulaşmaz. Konsol aynı isteği aynı anahtarla yeniden gönderir ve para bir kez hareket eder.
+
 ## Özellikler
 
 - **Hesaplar.** Müşteriler ve dış dünya için, her biri tek para biriminde. Kayıtlı, bloke ve kullanılabilir bakiye ayrı tutulur.
@@ -97,17 +103,49 @@ Kilit sırası, işaret kuralı ve hata senaryolarıyla tasarım [docs/architect
 
 Örnek veriyle çalışan sistemden, görünmez bir tarayıcıyla alındı.
 
-### Ödeme
+### Hesap
 
-Bir ödemenin her adımı kayıtlarıyla birlikte. Tahsilat isteği iki kez geldi, para bir kez hareket etti.
+Ne kadarının harcanabileceği, ne kadarının hangi ödeme için bloke olduğu ve sonrasındaki bakiyeyle her kayıt. Bir yatırma takas dosyasından farklı; ekstre bunu tam yerinde söylüyor.
+
+![CUST-0417 hesabı: bakiye, üç bloke, ekstre ve bir yatırmanın ayrıntısı](docs/images/account.png)
+
+### Hesaplar
+
+Kullanılabilir, bloke ve kayıtlı bakiyeleriyle bütün hesaplar. Takas hesapları dış dünyayı yansıttığı için eksidedir.
+
+![Bakiyeleriyle hesap listesi](docs/images/accounts.png)
+
+### Ödeme zaman çizelgesi
+
+Bir ödemenin her adımı, toplamı sıfır olan kayıtlarıyla birlikte. Tahsilat isteği iki kez geldi, para bir kez hareket etti.
 
 ![Bir ödemenin zaman çizelgesi: 180,00 provizyon, 142,50 tahsilat ve 37,50 serbest bırakma, 30,00 iade; her adımda istek, ödeyenin bakiyeleri ve yayımlanan olaylar](docs/images/payment.png)
+
+### Ödemeler
+
+Durumlarıyla bütün ödemeler; hesaba ve duruma göre süzülebilir.
+
+![Bloke, tahsil edilmiş, iptal edilmiş ve süresi dolmuş ödemelerin listesi](docs/images/payments.png)
+
+### Süresi dolan bloke
+
+Bu ödemeyi zamanında kimse tahsil etmedi. Servis blokeyi kendiliğinden kaldırdı, bu yüzden o adımın arkasında bir istek yok.
+
+![Blokesinin süresi dolan bir ödemenin zaman çizelgesi](docs/images/payment-expired.png)
 
 ### Para hareket etmeden önce onay
 
 Her işlem ne yapacağını açıkça söyler. Odak Cancel düğmesinde başlar.
 
-![Tahsilat onay penceresi](docs/images/capture-dialog.png)
+![Kısmi tahsilat onay penceresi](docs/images/capture-dialog.png)
+
+![İptal onay penceresi](docs/images/void-dialog.png)
+
+### Henüz yanıt yok
+
+Bir tahsilatın yanıtı kayboldu. Pencere, paranın hareket edip etmediğinin bilinmediğini söyler, anahtarı gösterir ve aynı isteği yeniden gönderir.
+
+![Kaybolan yanıttan sonraki pencere: idempotency anahtarı, Leave ve Send again](docs/images/lost-answer.png)
 
 ### Mutabakat
 
@@ -115,9 +153,24 @@ Bir tutarı yanlış, bir satırı eksik ve bir satırı defterde bilinmeyen bir
 
 ![Üç uyuşmazlık bulan bir mutabakatın sonucu](docs/images/reconciliation.png)
 
+### Reddedilen takas dosyası
+
+Hatalı satır içeren dosya, hatalı satırların numaralarıyla birlikte bütünüyle reddedilir.
+
+![Bir takas dosyasının üç hatalı satırını listeleyen pencere](docs/images/upload-errors.png)
+
+### Salt okunur rol
+
+Denetçi her şeyi görür, ona hiçbir işlem sunulmaz.
+
+![Denetçinin gördüğü, işlem düğmesi olmayan hesap sayfası](docs/images/auditor.png)
+
 ### Telefon
 
-<img src="docs/images/account-phone.png" alt="Telefonda hesap sayfası" width="300">
+<p>
+  <img src="docs/images/account-phone.png" alt="Telefonda hesap sayfası" width="300">
+  <img src="docs/images/payment-phone.png" alt="Telefonda ödeme zaman çizelgesi" width="300">
+</p>
 
 ## Modüller
 
@@ -172,7 +225,9 @@ curl -H "Authorization: Bearer $TOKEN" localhost:8080/v1/accounts/CUST-0001/entr
 COUNTERPOST_TELEMETRY=true docker compose --profile observability up --build --wait
 ```
 
-http://localhost:3000 adresindeki Grafana'da Counterpost adlı bir pano vardır: türüne göre işlemler, gecikme, bekleyen olaylar, tekrarlanan istekler, veritabanı bağlantıları. Tek bir iz HTTP isteğini, outbox'ı ve Kafka'nın arkasındaki tüketiciyi kapsar. Ayarlar, metrikler ve sorun çıktığında yapılacaklar: [docs/operations.md](docs/operations.md).
+http://localhost:3000 adresindeki Grafana'da Counterpost adlı bir pano vardır: türüne göre işlemler, gecikme, bekleyen olaylar, tekrarlanan istekler, veritabanı bağlantıları. <img src="docs/images/grafana.png" alt="Yük altında Grafana panosu: bekleyen olaylar, başarısız ve tekrarlanan istekler, türüne göre işlemler, gecikme, duruma göre istekler ve veritabanı bağlantıları" width="900">
+
+Tek bir iz HTTP isteğini, outbox'ı ve Kafka'nın arkasındaki tüketiciyi kapsar. Ayarlar, metrikler ve sorun çıktığında yapılacaklar: [docs/operations.md](docs/operations.md).
 
 ## Ölçümler
 
@@ -219,7 +274,7 @@ Her pull request şu işlerden geçmek zorundadır:
 | 5 | Mutabakat, güvenlik, gözlemlenebilirlik, yük testleri | Tamam |
 | 6 | Web konsolu | Tamam |
 
-**Bilinen sınırlar**
+### Bilinen sınırlar
 
 - Aynı hesaptaki işlemler sırayla yapılır. Çok fazla yatırma alan bir para birimi birden çok takas hesabı gerektirir.
 - Bir ödeme bir kez tahsil edilebilir. Blokenin kalanı serbest bırakılır.

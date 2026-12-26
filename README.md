@@ -28,6 +28,12 @@ English | [Türkçe](README.tr.md)
 - **An honest screen when the answer is lost.** If a request gets no answer, the console says that nobody knows whether the money moved, and sends the same request with the same key again. The payment timeline then shows it as received twice, moved once ([ADR-0011](docs/adr/0011-web-console.md)).
 - **Reconciliation that never touches the ledger.** A settlement file is compared with the ledger and every difference is explained. The correction stays a decision of a person ([ADR-0009](docs/adr/0009-reconciliation-reports-and-never-corrects.md)).
 
+## Demo
+
+<img src="docs/images/demo.webp" alt="Recording of the console: 150.00 of a hold of 210.00 is captured, the answer gets lost, the same request is sent again, and the timeline shows it as received twice, moved once" width="900">
+
+The recording shows the real console against a running stack. The service carries out a capture, but its answer never reaches the browser. The console sends the same request with the same key again, and the money moves once.
+
 ## Features
 
 - **Accounts.** One currency each, for customers and for the outside world. Posted, held and available balance are kept apart.
@@ -97,17 +103,49 @@ The design with its lock order, sign convention and failure scenarios is in [doc
 
 Taken from the running stack with its sample data in a headless browser.
 
-### Payment
+### Account
 
-Each step of a payment with its entries. The capture was received twice and moved money once.
+What can be spent, what is on hold and for which payment, and every entry with the balance after it. One deposit differs from the settlement file, and the statement says so where it stands.
+
+![Account CUST-0417 with its balance, three holds, the statement and the details of a deposit](docs/images/account.png)
+
+### Accounts
+
+All accounts with their available, held and posted balance. The settlement accounts mirror the outside world, so they are negative.
+
+![List of accounts with balances](docs/images/accounts.png)
+
+### Payment timeline
+
+Each step of a payment with its entries, which sum to zero. The capture was received twice and moved money once.
 
 ![Timeline of a payment: authorized 180.00, captured 142.50 with 37.50 released, refunded 30.00, each with the request, the balances of the payer and the published events](docs/images/payment.png)
+
+### Payments
+
+Every payment with its status, filterable by account and status.
+
+![List of payments that are on hold, captured, voided and expired](docs/images/payments.png)
+
+### Expired hold
+
+Nobody captured this payment in time. The service released the hold by itself, so there is no request behind that step.
+
+![Timeline of a payment whose hold expired](docs/images/payment-expired.png)
 
 ### Confirm before money moves
 
 Every action says in words what it will do. The focus starts on Cancel.
 
-![Confirm dialog of a capture](docs/images/capture-dialog.png)
+![Confirm dialog of a partial capture](docs/images/capture-dialog.png)
+
+![Confirm dialog of a void](docs/images/void-dialog.png)
+
+### No answer yet
+
+The answer to a capture was lost. The dialog says that nobody knows whether the money moved, shows the key and sends the same request again.
+
+![Dialog after a lost answer with the idempotency key, Leave and Send again](docs/images/lost-answer.png)
 
 ### Reconciliation
 
@@ -115,9 +153,24 @@ A settlement file with a wrong amount, a missing line and a line that the ledger
 
 ![Result of a reconciliation run with three mismatches](docs/images/reconciliation.png)
 
+### Refused settlement file
+
+A file with bad lines is refused as a whole, with the number of each bad line.
+
+![Dialog that lists three bad lines of a settlement file](docs/images/upload-errors.png)
+
+### Read-only role
+
+The auditor sees everything and is offered nothing to do.
+
+![The account page for an auditor, without any action](docs/images/auditor.png)
+
 ### Phone
 
-<img src="docs/images/account-phone.png" alt="The account page on a phone" width="300">
+<p>
+  <img src="docs/images/account-phone.png" alt="The account page on a phone" width="300">
+  <img src="docs/images/payment-phone.png" alt="The payment timeline on a phone" width="300">
+</p>
 
 ## Modules
 
@@ -172,7 +225,9 @@ curl -H "Authorization: Bearer $TOKEN" localhost:8080/v1/accounts/CUST-0001/entr
 COUNTERPOST_TELEMETRY=true docker compose --profile observability up --build --wait
 ```
 
-Grafana on http://localhost:3000 has a dashboard named Counterpost: transactions by kind, latency, waiting events, repeated requests, database connections. One trace covers the HTTP request, the outbox and the consumer behind Kafka. Settings, metrics and what to do when something is wrong: [docs/operations.md](docs/operations.md).
+Grafana on http://localhost:3000 has a dashboard named Counterpost: transactions by kind, latency, waiting events, repeated requests, database connections. <img src="docs/images/grafana.png" alt="Grafana dashboard under load: waiting events, failed and repeated requests, transactions by kind, latency percentiles, requests by status and database connections" width="900">
+
+One trace covers the HTTP request, the outbox and the consumer behind Kafka. Settings, metrics and what to do when something is wrong: [docs/operations.md](docs/operations.md).
 
 ## Benchmarks
 
@@ -219,7 +274,7 @@ Every pull request has to pass these jobs:
 | 5 | Reconciliation, security, observability, load tests | Done |
 | 6 | Web console | Done |
 
-**Known limitations**
+### Known limitations
 
 - Operations on one account happen one after the other. A currency with very many deposits needs several settlement accounts.
 - A payment can be captured once. The rest of the hold is released.
