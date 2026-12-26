@@ -25,6 +25,10 @@
   min-width: 0;
 }
 
+.holds-more {
+  margin-top: 0.75rem;
+}
+
 .hold-name {
   display: flex;
   flex-wrap: wrap;

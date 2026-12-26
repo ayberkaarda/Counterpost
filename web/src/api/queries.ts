@@ -53,21 +53,27 @@ export function useBalanceAt(id: string, asOf: string | null) {
   });
 }
 
-/** Payments that wait for a capture or a void with money of this account, the next one to expire first. */
+/**
+ * Payments that wait for a capture or a void with money of this account. The next one to expire comes first, but only if
+ * the service returned all of them: the latest ones say nothing about which expires first.
+ */
 export function useHolds(account: string) {
   const { api } = useConsole();
   return useQuery({
     queryKey: ['holds', account],
     queryFn: () =>
-      answer(api.GET('/v1/payments', { params: { query: { account, status: 'AUTHORIZED', limit: MOST } } })),
-    // The service also returns the payments in which this account is paid.
-    select: (page) => ({
-      holds: page.items
-        .filter((payment) => payment.payerAccountId === account)
-        .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt)),
-      complete: page.nextCursor === null,
-    }),
+      answer(
+        api.GET('/v1/payments', { params: { query: { payer: account, status: 'AUTHORIZED', limit: MOST } } }),
+      ),
+    select: (page) => {
+      const complete = page.nextCursor === null;
+      return { complete, holds: complete ? page.items.toSorted(byExpiry) : page.items };
+    },
   });
+}
+
+export function byExpiry(a: Payment, b: Payment): number {
+  return Date.parse(a.expiresAt) - Date.parse(b.expiresAt);
 }
 
 export function useEntries(account: string) {

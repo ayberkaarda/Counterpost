@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Payment } from '../api/queries';
+import { byExpiry, type Payment } from '../api/queries';
 import { useConsole } from '../app/console';
 import { formatMinor } from '../money/money';
 import { Icon } from '../ui/Icon';
@@ -15,8 +15,11 @@ export interface Decision {
 }
 
 interface Props {
-  /** The next one to expire comes first. */
+  account: string;
+  /** The open holds, the next one to expire first if they are complete. */
   holds: Payment[];
+  /** False if there are more holds than the service returned. */
+  complete: boolean;
   decisions: Decision[];
   onCapture: (payment: Payment) => void;
   onVoid: (payment: Payment) => void;
@@ -24,14 +27,16 @@ interface Props {
 
 const FIRST = 6;
 
-export function Holds({ holds, decisions, onCapture, onVoid }: Props) {
+export function Holds({ account, holds, complete, decisions, onCapture, onVoid }: Props) {
   const [all, setAll] = useState(false);
   const decided = new Map(decisions.map((decision) => [decision.payment.id, decision]));
-  // A decided hold keeps its place, so that the next one does not slide under the pointer.
+  // A decided hold keeps its place, so that the next one does not slide under the pointer. Without the order of the
+  // complete list it comes first, where it can be seen.
   const cards = [
-    ...holds.filter((payment) => !decided.has(payment.id)),
     ...decisions.map((decision) => decision.payment),
-  ].sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
+    ...holds.filter((payment) => !decided.has(payment.id)),
+  ];
+  if (complete) cards.sort(byExpiry);
   if (cards.length === 0) return null;
 
   return (
@@ -54,8 +59,14 @@ export function Holds({ holds, decisions, onCapture, onVoid }: Props) {
             setAll(true);
           }}
         >
-          Show all {cards.length} holds
+          {complete ? `Show all ${cards.length} holds` : 'Show more holds'}
         </button>
+      )}
+      {!complete && (
+        <p className="holds-more soft">
+          Only the {holds.length} latest holds are listed here. There are more in the{' '}
+          <Link to={`/payments?account=${account}&status=AUTHORIZED`}>list of payments</Link>.
+        </p>
       )}
     </>
   );

@@ -165,7 +165,7 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
       ) : (
         <BalanceBlock
           balance={asOf === null ? account : (past.data ?? null)}
-          holds={asOf === null ? (holds.data?.holds ?? null) : null}
+          holds={asOf === null && holds.data?.complete ? holds.data.holds : null}
           system={system}
         />
       )}
@@ -187,7 +187,9 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
           )}
           {asOf === null && holds.data && (
             <Holds
+              account={id}
               holds={holds.data.holds}
+              complete={holds.data.complete}
               decisions={decisions}
               onCapture={(payment) => {
                 setDialog({ kind: 'capture', payment });

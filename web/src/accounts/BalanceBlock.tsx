@@ -14,7 +14,7 @@ interface Balance {
 interface Props {
   /** Null while it is loading. The block has its final size already. */
   balance: Balance | null;
-  /** The open holds. Null for a time in the past, when only their sum is known. */
+  /** All open holds. Null if only their sum is known: for a time in the past, or when there are too many to list. */
   holds: Payment[] | null;
   /** A system account mirrors the outside world. Nothing on it can be held. */
   system: boolean;
