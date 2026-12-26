@@ -1,0 +1,66 @@
+/* A bar whose parts are large enough to carry words. */
+.tiles {
+  display: flex;
+  gap: 3px;
+  height: 7.25rem;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.tile {
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-width: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tile > div {
+  padding: 0 clamp(0.5rem, 6cqi, 1.375rem);
+}
+
+.tile .fits {
+  height: 1.3em;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.tile strong.fits {
+  height: 1.2em;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.tile-large strong.fits {
+  font-size: clamp(1.75rem, 13cqi, 3.5rem);
+  letter-spacing: -0.035em;
+}
+
+/* On a phone the words stand in the legend below the bar. */
+@media (max-width: 47.99rem) {
+  .tile .fits:not(strong) {
+    display: none;
+  }
+}
+
+/* Shows its text completely or not at all: a text that is too wide wraps below the edge. */
+.fits {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.25em;
+  overflow: hidden;
+}
+
+.fits::before {
+  content: '';
+  flex: none;
+  width: 1px;
+  height: 100%;
+}
+
+.fits > * {
+  flex: none;
+  white-space: nowrap;
+}
