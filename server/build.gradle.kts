@@ -7,6 +7,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.flywaydb:flyway-core")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation(libs.springdoc)
@@ -16,6 +17,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.awaitility:awaitility")
     testImplementation(libs.archunit)
     testImplementation(libs.jqwik)
@@ -31,5 +33,8 @@ tasks.named<Jar>("jar") {
 
 tasks.named<Test>("test") {
     // Each fork has its own database, so test classes cannot disturb each other.
+    // The crash tests run the packaged service as a process of its own.
+    dependsOn("bootJar")
+    systemProperty("counterpost.jar", tasks.named<Jar>("bootJar").get().archiveFile.get().asFile.path)
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 3)
 }

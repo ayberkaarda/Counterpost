@@ -21,6 +21,33 @@ spring:
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
+  kafka:
+    bootstrap-servers: ${COUNTERPOST_KAFKA:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # Give up soon and leave the events in the outbox.
+        max.block.ms: 10000
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        transaction.timeout.ms: 30000
+    consumer:
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+      properties:
+        # The publisher creates the topic with the right number of partitions. Look for it, and for new partitions, often.
+        allow.auto.create.topics: false
+        metadata.max.age.ms: 5000
+        # Take over the partitions of an instance that died after 10 seconds.
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000
+    listener:
+      ack-mode: record
+    admin:
+      # Created by the publisher. The service starts and moves money without Kafka; events wait in the outbox.
+      auto-create: false
+      fail-fast: true
+      operation-timeout: 5s
   mvc:
     problemdetails:
       enabled: true
@@ -30,6 +57,11 @@ spring:
 
 counterpost:
   idempotency:
+    retention: 30d
+  events:
+    enabled: true
+    topic: counterpost.events
+    publish-interval: 200ms
     retention: 30d
   payments:
     expiry-interval: 5s
