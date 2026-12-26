@@ -31,7 +31,10 @@ case "$runs" in *'"id":"rec_'*)
 esac
 
 # Never adds sample data to a ledger that somebody uses. The sample accounts themselves may be there from a run that failed.
-accounts=$(curl -sSf -H "Authorization: Bearer $TOKEN" "$API/v1/accounts?limit=200")
+# Two pages, because the system accounts could fill the first one.
+accounts=$(for after in "" SYS-ZZZZ; do
+  curl -sSf -H "Authorization: Bearer $TOKEN" "$API/v1/accounts?limit=200&cursor=$after"
+done)
 others=$(printf '%s' "$accounts" | sed 's/{"id":/\n&/g' |
   sed -n 's/^{"id":"\([^"]*\)".*"name":"\([^"]*\)".*/\1 \2/p' | grep -v '^SYS-' |
   grep -vxE 'CUST-0291 Nora Lindqvist|CUST-0417 Tomas Vrba|CUST-0588 Ines Carvalho|CUST-2203 Fern Street Bakery|CUST-2310 Harbour Bikes|CUST-3102 Maya Whitfield|CUST-3377 Kenji Morita' || true)
