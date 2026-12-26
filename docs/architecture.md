@@ -40,7 +40,8 @@ The rules exist twice on purpose. The domain gives a good error message; the dat
 
 | Rule | Mechanism |
 |---|---|
-| Entries of a transaction sum to zero, at least two of them | Deferred constraint trigger, checked at commit |
+| Entries of a transaction sum to zero and fit its kind, for example a deposit debits a system account | Deferred constraint trigger, checked at commit |
+| A reversal mirrors the original | The same trigger |
 | No entry can join a transaction that is already committed | The transaction row stores its database transaction ID; the entry trigger compares it |
 | Entries and transactions are never changed or removed | Triggers on update, delete and truncate; no such privilege for the runtime role |
 | One currency per transaction and account | Composite foreign keys that include the currency |
@@ -56,7 +57,7 @@ Every operation runs in one `READ COMMITTED` transaction and takes row locks bef
 
 All writers follow the same order, so two operations on the same accounts wait for each other instead of deadlocking. Deadlocks and serialization failures are still retried a bounded number of times.
 
-`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final: the query takes a shared lock on the account row first, which waits for any writer that could still post at or before that time.
+`posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back.
 
 ## Main failure scenarios
 
@@ -64,6 +65,7 @@ All writers follow the same order, so two operations on the same accounts wait f
 |---|---|
 | Client times out and sends the request again | The stored response is returned; money moves once |
 | Two identical requests arrive together | The second waits on the idempotency key, then gets the first one's response |
+| Same key, different request | Refused with `422 idempotency_key_reused` |
 | Process dies before commit | Nothing happened: no entries, no idempotency record, no event |
 | Process dies after commit, before publishing | The event is in the outbox and is published after the restart |
 | Process dies after publishing, before marking the event | The event is published again; consumers drop it by event ID |
