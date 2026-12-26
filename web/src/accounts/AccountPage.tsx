@@ -92,6 +92,8 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
   };
   const decide = (decision: Decision) => {
     setDecisions((earlier) => [...earlier, decision]);
+    // The hold says it itself. An earlier note could contradict it.
+    setNote(null);
     close();
   };
 
