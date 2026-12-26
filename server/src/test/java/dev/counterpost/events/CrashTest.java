@@ -70,7 +70,42 @@ class CrashTest {
         assertEverythingArrives();
     }
 
-    /** Kills at arbitrary moments, which also hits the gap between publishing and marking an event as published. */
+    /** A lock on one event keeps the publisher from marking its batch, so the kill falls after Kafka has the events. */
+    @Test
+    void aKillBetweenPublishAndMarkRepeatsEventsWithoutApplyingThemTwice() throws Exception {
+        start("--counterpost.events.publish-interval=1h");
+        openAccounts();
+        kill();
+        try (var connection = TestDatabase.asService(postgres).getConnection();
+                var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("select 1 from outbox_event order by seq desc limit 1 for update");
+            start();
+            await().atMost(Duration.ofSeconds(60))
+                    .ignoreExceptions()
+                    .until(() -> Broker.readAll(topic).size() >= 2 * ACCOUNTS);
+            kill();
+            connection.rollback();
+        }
+        assertThat(waiting()).isEqualTo(2 * ACCOUNTS);
+
+        start();
+        assertEverythingArrives();
+        assertThat(Broker.readAll(topic)).as("each event at least twice").hasSizeGreaterThanOrEqualTo(4 * ACCOUNTS);
+    }
+
+    /** The address cannot even be resolved, as when the broker's container does not exist yet. */
+    @Test
+    void theServiceStartsAndMovesMoneyWithoutKafka() throws Exception {
+        start("--spring.kafka.bootstrap-servers=no-such-broker.invalid:9092");
+        openAccounts();
+        assertThat(waiting()).isEqualTo(2 * ACCOUNTS);
+        kill();
+        start();
+        assertEverythingArrives();
+    }
+
+    /** Kills at arbitrary moments. */
     @Test
     void repeatedKillsUnderLoadLoseNothingAndMoveNothingTwice() throws Exception {
         start();

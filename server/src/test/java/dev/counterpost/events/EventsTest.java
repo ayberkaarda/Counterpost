@@ -104,11 +104,19 @@ class EventsTest {
         awaitPublished();
         Broker.send(TOPIC, account, "not json " + account);
         Broker.send(TOPIC, account, "{\"id\":\"evt_X\"}");
+        String incomplete = "{\"id\":\"evt_0000000000000001\",\"type\":\"MoneyDeposited\",\"data\":{}}";
+        Broker.send(TOPIC, account, incomplete);
+        String unknownType = """
+                {"id":"evt_0000000000000002","type":"MoneyDiscussed","data":{"transaction":{"currency":"EUR",
+                "postedAt":"2026-01-01T00:00:00Z","entries":[{"accountId":"%s","amount":5}]}}}
+                """.formatted(account);
+        Broker.send(TOPIC, account, unknownType);
         expect(201, api.send("/v1/deposits", cash(account, 7, "EUR")));
         awaitActivity(account, 7, 0, 1);
         assertThat(Broker.readAll(TOPIC + ".dead"))
                 .extracting(ConsumerRecord::value)
-                .contains("not json " + account, "{\"id\":\"evt_X\"}");
+                .contains("not json " + account, "{\"id\":\"evt_X\"}", incomplete)
+                .doesNotContain(unknownType);
     }
 
     @Test
