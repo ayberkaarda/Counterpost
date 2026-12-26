@@ -19,7 +19,7 @@ public final class Problems {
         return problem(e.status(), e.code(), e.status().getReasonPhrase(), e.getMessage());
     }
 
-    static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {
+    public static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
         problem.setProperty("code", code);

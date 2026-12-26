@@ -83,6 +83,22 @@ public class Accounts {
                 .orElseThrow(() -> ApiException.notFound("account", id));
     }
 
+    /** The accounts that mirror the outside world, in ID order. */
+    @Transactional(readOnly = true)
+    public List<AccountId> system() {
+        return jdbc.sql("select id from account where type = 'SYSTEM' order by id")
+                .query((rs, row) -> new AccountId(rs.getString("id")))
+                .list();
+    }
+
+    /** The clock of the database, which is the one that counts. */
+    @Transactional(readOnly = true)
+    public Instant now() {
+        return jdbc.sql("select clock_timestamp() as now")
+                .query((rs, row) -> rs.getObject("now", OffsetDateTime.class).toInstant())
+                .single();
+    }
+
     /** Accounts in ID order, starting after {@code after}. */
     @Transactional(readOnly = true)
     public List<AccountView> list(String after, int limit) {
