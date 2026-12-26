@@ -258,7 +258,6 @@ class CrashTest {
         builder.environment().put("COUNTERPOST_DB_USER", "counterpost_app");
         builder.environment().put("COUNTERPOST_DB_PASSWORD", "app");
         builder.environment().put("COUNTERPOST_AUTH_ISSUER", Tokens.ISSUER);
-        builder.environment().put("COUNTERPOST_AUTH_KEYS", Tokens.keysUrl());
         builder.environment().put("COUNTERPOST_KAFKA", Broker.address());
         service = builder.start();
         await().atMost(Duration.ofSeconds(60)).ignoreExceptions().until(() -> {

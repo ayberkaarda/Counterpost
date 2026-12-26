@@ -58,9 +58,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # The issuer is what tokens must name. The keys may be fetched from another address inside a network.
+          # Tokens must name this issuer. Its public keys are found through its metadata.
           issuer-uri: ${COUNTERPOST_AUTH_ISSUER:http://localhost:8180/realms/counterpost}
-          jwk-set-uri: ${COUNTERPOST_AUTH_KEYS:http://localhost:8180/realms/counterpost/protocol/openid-connect/certs}
           audiences: counterpost-api
   servlet:
     multipart:

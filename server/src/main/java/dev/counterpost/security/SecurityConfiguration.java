@@ -3,6 +3,7 @@ package dev.counterpost.security;
 import dev.counterpost.web.Problems;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Objects;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +13,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.SecurityFilterChain;
@@ -56,6 +61,18 @@ class SecurityConfiguration {
                 // No cookies are used, so there is nothing that a foreign site could abuse.
                 .csrf(AbstractHttpConfigurer::disable)
                 .build();
+    }
+
+    /** An access token must end some day. The default validators accept one that has no expiry. */
+    @Bean
+    OAuth2TokenValidator<Jwt> expires() {
+        return new JwtClaimValidator<Object>(JwtClaimNames.EXP, Objects::nonNull);
+    }
+
+    /** Idempotency keys belong to the subject, so nobody may come without one. */
+    @Bean
+    OAuth2TokenValidator<Jwt> hasSubject() {
+        return new JwtClaimValidator<String>(JwtClaimNames.SUB, subject -> subject != null && !subject.isBlank());
     }
 
     private static void write(JsonMapper json, HttpServletResponse response, String code, String detail)

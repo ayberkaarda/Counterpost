@@ -39,6 +39,9 @@ class SecurityTest {
                     "x",
                     scope,
                     Instant.now().minusSeconds(3600)),
+            Tokens.sign(Tokens.key(), Tokens.ISSUER, Tokens.AUDIENCE, "x", scope, null),
+            Tokens.sign(Tokens.key(), Tokens.ISSUER, Tokens.AUDIENCE, null, scope, later),
+            Tokens.sign(Tokens.key(), Tokens.ISSUER, Tokens.AUDIENCE, " ", scope, later),
         }) {
             MockHttpServletResponse response = perform(get("/v1/accounts"), token);
             assertThat(response.getStatus()).as("%s", token).isEqualTo(401);

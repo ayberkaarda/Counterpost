@@ -18,21 +18,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 
-/** A small identity provider: it signs tokens and serves its public key over HTTP, as a real one does. */
+/** A small identity provider: it signs tokens and serves its metadata and public key over HTTP, as a real one does. */
 public final class Tokens {
 
-    public static final String ISSUER = "https://issuer.test/counterpost";
     public static final String AUDIENCE = "counterpost-api";
     public static final String FULL_SCOPE = "ledger:read ledger:write reconciliation:write";
 
     private static final RSAKey KEY = newKey();
-    private static final HttpServer SERVER = serve();
+    /** Also the address of the provider, where the service finds its metadata. */
+    public static final String ISSUER = serve();
 
     private Tokens() {}
-
-    public static String keysUrl() {
-        return "http://127.0.0.1:" + SERVER.getAddress().getPort() + "/keys";
-    }
 
     public static String full() {
         return of("test-client", FULL_SCOPE);
@@ -42,6 +38,7 @@ public final class Tokens {
         return sign(KEY, ISSUER, AUDIENCE, subject, scope, Instant.now().plusSeconds(3600));
     }
 
+    /** Signs a token; without {@code expiresAt} or {@code subject} it lacks that claim. */
     public static String sign(
             RSAKey key, String issuer, String audience, String subject, String scope, Instant expiresAt) {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
@@ -49,8 +46,7 @@ public final class Tokens {
                 .audience(audience)
                 .subject(subject)
                 .claim("scope", scope)
-                .issueTime(Date.from(expiresAt.minusSeconds(3600)))
-                .expirationTime(Date.from(expiresAt))
+                .expirationTime(expiresAt == null ? null : Date.from(expiresAt))
                 .build();
         SignedJWT token = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
@@ -74,20 +70,29 @@ public final class Tokens {
         }
     }
 
-    private static HttpServer serve() {
+    private static String serve() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-            byte[] keys = new JWKSet(KEY.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
-            server.createContext("/keys", exchange -> {
-                exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, keys.length);
-                exchange.getResponseBody().write(keys);
-                exchange.close();
-            });
+            String issuer = "http://127.0.0.1:" + server.getAddress().getPort();
+            answer(server, "/keys", new JWKSet(KEY.toPublicJWK()).toString());
+            answer(
+                    server,
+                    "/.well-known/openid-configuration",
+                    "{\"issuer\":\"" + issuer + "\",\"jwks_uri\":\"" + issuer + "/keys\"}");
             server.start();
-            return server;
+            return issuer;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static void answer(HttpServer server, String path, String json) {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        server.createContext(path, exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
     }
 }
