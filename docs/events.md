@@ -29,8 +29,9 @@ The headers `event-id` and `event-type` repeat the first two fields, so a consum
 
 - **No event is lost.** An event is stored in the same database transaction as the change.
 - **An event can arrive more than once.** Remember the `id` in the transaction of the effect and ignore repetitions.
-- **Events with the same key arrive in order.** There is no order between different keys.
+- **Events with the same key arrive in order, once repetitions are ignored.** After a crash a batch can appear again as a whole: A, B, A, B. There is no order between different keys.
 - **Read with `isolation.level=read_committed`.** Without it, a batch that failed halfway can be seen in part, and the order is no longer certain.
+- **Events stay in Kafka for 30 days.** A consumer that is away for longer has missed events and must be rebuilt.
 - **Ignore unknown fields and unknown types.** New ones are added without a new version. A field is never removed and never changes its meaning.
 
 ## The consumer in this repository

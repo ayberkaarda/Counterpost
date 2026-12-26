@@ -22,6 +22,7 @@ Published events are kept for 30 days, because the payment timeline shows where 
 - Money moves while Kafka is away. Events arrive later.
 - Delivery is at least once. Every consumer needs to remember what it has applied.
 - Events are at most about 200 ms behind in a quiet system, because the publisher polls.
+- A batch covers all partitions. If one of them has no leader, publishing stops for all until it is back.
 - Publishing has the limit of one publisher. The benchmark shows how far that is from the limit of the ledger.
 
 ## Rejected alternatives
