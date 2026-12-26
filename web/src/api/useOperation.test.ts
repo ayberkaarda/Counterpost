@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { SessionUnavailable } from '../auth/session';
 import { AnswerLost, Refused } from './client';
 import { useOperation } from './useOperation';
 
@@ -57,4 +58,32 @@ it('ignores a second click while the first is on its way', async () => {
     await first;
   });
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('treats a success as the end', async () => {
+  const send = vi.fn<Send>().mockResolvedValue('txn_1');
+  const { result } = renderHook(() => useOperation(send));
+  await act(async () => {
+    // Before React has shown the success.
+    await result.current.submit(500);
+    await result.current.submit(500);
+    await result.current.sendAgain();
+  });
+  await act(() => result.current.submit(500));
+  expect(result.current.state).toEqual({ status: 'done', result: 'txn_1' });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('says that nothing was sent when the first attempt gets no token, but stays uncertain after a lost one', async () => {
+  const send = vi
+    .fn<Send>()
+    .mockRejectedValueOnce(new SessionUnavailable())
+    .mockRejectedValueOnce(new AnswerLost())
+    .mockRejectedValueOnce(new SessionUnavailable());
+  const { result } = renderHook(() => useOperation(send));
+  await act(() => result.current.submit(500));
+  expect(result.current.state.status).toBe('refused');
+  await act(() => result.current.submit(500));
+  await act(() => result.current.sendAgain());
+  expect(result.current.state.status).toBe('lost');
 });

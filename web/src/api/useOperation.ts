@@ -12,21 +12,25 @@ export type OperationState<R> =
 /**
  * Sends one operation that moves money. The idempotency key belongs to what the user decided, not to an HTTP request: it
  * stays the same while the answer is unknown, so that sending again can never move the money twice. The decision itself is
- * frozen for the same reason: `sendAgain` repeats exactly what was sent before.
+ * frozen for the same reason: `sendAgain` repeats exactly what was sent before. A success is the end: the next operation
+ * needs a new component with a new state.
  */
 export function useOperation<Input, R>(send: (input: Input, key: string) => Promise<R>) {
   const [state, setState] = useState<OperationState<R>>({ status: 'ready' });
   const pending = useRef<{ input: Input; key: string; lost: boolean } | null>(null);
   const busy = useRef(false);
+  // The screen may take a moment to go away after a success. What is pressed in that moment is not a new decision.
+  const finished = useRef(false);
 
   const run = useCallback(async () => {
     const operation = pending.current;
     // A double click must not send twice.
-    if (!operation || busy.current) return;
+    if (!operation || busy.current || finished.current) return;
     busy.current = true;
     setState({ status: 'sending' });
     try {
       const result = await send(operation.input, operation.key);
+      finished.current = true;
       pending.current = null;
       setState({ status: 'done', result });
     } catch (error) {
@@ -48,7 +52,7 @@ export function useOperation<Input, R>(send: (input: Input, key: string) => Prom
 
   const submit = useCallback(
     (input: Input) => {
-      if (busy.current) return Promise.resolve();
+      if (busy.current || finished.current) return Promise.resolve();
       if (pending.current)
         return Promise.reject(new Error('The last operation has no answer yet. Send it again.'));
       pending.current = { input, key: crypto.randomUUID(), lost: false };
