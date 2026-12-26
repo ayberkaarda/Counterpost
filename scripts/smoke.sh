@@ -2,11 +2,14 @@
 # Checks a running stack from the outside: opens an account, moves money and reads it back.
 set -euo pipefail
 base="${COUNTERPOST_URL:-http://localhost:${COUNTERPOST_PORT:-8080}}"
+calls=0
 account="SMOKE-$(date +%s)"
 
 call() { # expected status, method, path, [body]
   local status
-  status=$(curl -sS -o /tmp/smoke-body -w '%{http_code}' -X "$2" "$base$3" -H 'Content-Type: application/json' ${4:+-d "$4"})
+  calls=$((calls + 1))
+  status=$(curl -sS -o /tmp/smoke-body -w '%{http_code}' -X "$2" "$base$3" -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: ${key:-$account-$calls}" ${4:+-d "$4"})
   if [ "$status" != "$1" ]; then
     echo "FAIL $2 $3: expected $1, got $status"; cat /tmp/smoke-body; echo; exit 1
   fi
@@ -22,3 +25,11 @@ call 201 POST /v1/withdrawals "{\"accountId\":\"$account\",\"amount\":10000,\"cu
 call 200 GET "/v1/accounts/$account"
 grep -q '"available":15000' /tmp/smoke-body || { echo "FAIL wrong balance"; cat /tmp/smoke-body; exit 1; }
 echo "ok   balance is 150.00"
+
+call 201 POST /v1/accounts "{\"id\":\"$account-B\",\"currency\":\"EUR\",\"name\":\"Smoke test\"}"
+transfer="{\"fromAccountId\":\"$account\",\"toAccountId\":\"$account-B\",\"amount\":5000,\"currency\":\"EUR\"}"
+key="$account-same" call 201 POST /v1/transfers "$transfer"
+key="$account-same" call 201 POST /v1/transfers "$transfer"
+call 200 GET "/v1/accounts/$account"
+grep -q '"available":10000' /tmp/smoke-body || { echo "FAIL sent twice, moved twice"; cat /tmp/smoke-body; exit 1; }
+echo "ok   sent twice, moved once"

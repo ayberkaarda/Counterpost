@@ -31,9 +31,9 @@ The API is on http://localhost:8080 and its documentation on http://localhost:80
 
 ```sh
 # Amounts are integers in minor units: 25000 is 250.00 EUR
-curl -X POST localhost:8080/v1/accounts -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/v1/accounts -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"id":"CUST-0417","currency":"EUR","name":"Example customer"}'
-curl -X POST localhost:8080/v1/deposits -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/v1/deposits -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"accountId":"CUST-0417","amount":25000,"currency":"EUR"}'
 curl localhost:8080/v1/accounts/CUST-0417/entries
 ```
@@ -51,7 +51,7 @@ Integration tests start PostgreSQL with Testcontainers, so Docker must be runnin
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Accounts, ledger schema, invariants, deposits and withdrawals, balances and statements | Done |
-| 2 | Transfers, reversals, idempotency, concurrency control | Planned |
+| 2 | Transfers, reversals, idempotency, concurrency control | Done |
 | 3 | Holds, capture, void, expiry, refunds | Planned |
 | 4 | Outbox, Kafka events, idempotent consumer | Planned |
 | 5 | Reconciliation, security, observability, load tests | Planned |
