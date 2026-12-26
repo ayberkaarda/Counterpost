@@ -10,6 +10,7 @@ import dev.counterpost.web.SqlStates;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -153,10 +154,13 @@ public class Ledger {
                                e.posted_at
                           from ledger_entry e join ledger_transaction t on t.id = e.transaction_id
                          where e.account_id = :account and e.account_seq < :before
+                           and e.posted_at <= coalesce(:asOf, 'infinity'::timestamptz)
                          order by e.account_seq desc limit :limit
                         """)
                 .param("account", account.value())
                 .param("before", end)
+                // An entry after that time may have been committed since the end was looked up.
+                .param("asOf", asOf == null ? null : asOf.atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("limit", limit)
                 .query((rs, row) -> new StatementEntry(
                         rs.getLong("account_seq"),
