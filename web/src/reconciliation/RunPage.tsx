@@ -15,8 +15,10 @@ import './RunPage.css';
 const MEANINGS: Record<Mismatch['kind'], string> = {
   AMOUNT_DIFFERS: 'Both know it, with different amounts.',
   CURRENCY_DIFFERS: 'Both know it, in different currencies.',
-  MISSING_IN_FILE: 'It moved in the ledger, but the file does not have it.',
-  MISSING_IN_LEDGER: 'The file has it, but it never moved in the ledger.',
+  MISSING_IN_FILE:
+    'The ledger has it, but the file has no line for it. Whether the money moved outside is open.',
+  MISSING_IN_LEDGER:
+    'The file has it, but the ledger has no such deposit, withdrawal or reversal on that day.',
   DUPLICATE_LINE: 'An earlier line of the file has settled it already.',
 };
 

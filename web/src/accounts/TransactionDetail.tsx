@@ -118,7 +118,8 @@ function MismatchNote({ mismatch }: { mismatch: Mismatch }) {
     <p className="transaction-mismatch">
       {kind === 'MISSING_IN_FILE' ? (
         <>
-          <strong>The settlement file does not have it.</strong> It moved in the ledger only.
+          <strong>The settlement file has no line for it.</strong> The ledger has it. Whether the money also
+          moved outside is open.
         </>
       ) : kind === 'DUPLICATE_LINE' ? (
         <>
