@@ -12,7 +12,7 @@ create table reconciliation (
     created_at    timestamptz not null default clock_timestamp()
 );
 
-create index reconciliation_day on reconciliation (day, seq desc);
+create index reconciliation_day on reconciliation (day, covers_until desc, seq desc);
 
 create table reconciliation_mismatch (
     reconciliation_id text collate "C" not null references reconciliation (id),

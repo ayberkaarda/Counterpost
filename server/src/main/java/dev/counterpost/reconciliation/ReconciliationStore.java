@@ -110,7 +110,7 @@ class ReconciliationStore {
             mismatch.kind().name(),
             line == null ? null : line.lineId(),
             line == null ? ledger.transactionId() : line.transactionId(),
-            ledger == null ? null : ledger.customer().value(),
+            mismatch.customer() == null ? null : mismatch.customer().value(),
             ledger == null ? null : ledger.amount().minor(),
             ledger == null ? null : ledger.amount().currency().getCurrencyCode(),
             line == null ? null : line.amount().minor(),
@@ -144,13 +144,17 @@ class ReconciliationStore {
                 .list();
     }
 
-    /** What the latest run of each day says about one account, newest day first. */
+    /**
+     * What the current run of each day says about one account, newest day first. That is the run that covers most of the
+     * day. A slower run that started earlier may be stored later, so the order of storing alone does not decide.
+     */
     @Transactional(readOnly = true)
     public List<ReconciliationView.Mismatch> currentMismatches(AccountId account, int limit) {
         return jdbc.sql("select " + MISMATCH_COLUMNS + """
                          from reconciliation_mismatch m join reconciliation r on r.id = m.reconciliation_id
                         where m.account_id = :account
-                          and r.seq = (select max(l.seq) from reconciliation l where l.day = r.day)
+                          and r.id = (select l.id from reconciliation l where l.day = r.day
+                                       order by l.covers_until desc, l.seq desc limit 1)
                         order by r.day desc, m.position limit :limit
                         """)
                 .param("account", account.value())

@@ -1,11 +1,10 @@
 package dev.counterpost.domain;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Compares what the ledger moved through the settlement accounts with what the settlement file says.
@@ -30,10 +29,11 @@ public record Reconciliation(int matched, List<Mismatch> mismatches) {
     /**
      * A disagreement between the two sides.
      *
+     * @param customer whose money it is about, or null if the ledger does not know the transaction
      * @param ledger null for {@code MISSING_IN_LEDGER} and {@code DUPLICATE_LINE}
      * @param line null for {@code MISSING_IN_FILE}
      */
-    public record Mismatch(Kind kind, LedgerMovement ledger, FileLine line) {}
+    public record Mismatch(Kind kind, AccountId customer, LedgerMovement ledger, FileLine line) {}
 
     public Reconciliation {
         mismatches = List.copyOf(mismatches);
@@ -44,28 +44,32 @@ public record Reconciliation(int matched, List<Mismatch> mismatches) {
         for (LedgerMovement movement : ledger) {
             open.put(movement.transactionId(), movement);
         }
-        Set<String> settled = new HashSet<>();
+        Map<String, AccountId> settled = new HashMap<>();
         List<Mismatch> mismatches = new ArrayList<>();
         int matched = 0;
         for (FileLine line : file) {
             LedgerMovement movement = open.remove(line.transactionId());
             if (movement != null) {
-                settled.add(line.transactionId());
+                settled.put(line.transactionId(), movement.customer());
                 if (movement.amount().equals(line.amount())) {
                     matched++;
                 } else {
                     boolean sameCurrency =
                             movement.amount().currency().equals(line.amount().currency());
-                    mismatches.add(
-                            new Mismatch(sameCurrency ? Kind.AMOUNT_DIFFERS : Kind.CURRENCY_DIFFERS, movement, line));
+                    mismatches.add(new Mismatch(
+                            sameCurrency ? Kind.AMOUNT_DIFFERS : Kind.CURRENCY_DIFFERS,
+                            movement.customer(),
+                            movement,
+                            line));
                 }
             } else {
-                boolean again = settled.contains(line.transactionId());
-                mismatches.add(new Mismatch(again ? Kind.DUPLICATE_LINE : Kind.MISSING_IN_LEDGER, null, line));
+                AccountId customer = settled.get(line.transactionId());
+                mismatches.add(new Mismatch(
+                        customer == null ? Kind.MISSING_IN_LEDGER : Kind.DUPLICATE_LINE, customer, null, line));
             }
         }
         for (LedgerMovement movement : open.values()) {
-            mismatches.add(new Mismatch(Kind.MISSING_IN_FILE, movement, null));
+            mismatches.add(new Mismatch(Kind.MISSING_IN_FILE, movement.customer(), movement, null));
         }
         return new Reconciliation(matched, mismatches);
     }
