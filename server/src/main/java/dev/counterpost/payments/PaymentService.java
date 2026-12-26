@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -103,18 +104,24 @@ public class PaymentService {
     }
 
     /**
-     * Releases one hold that is past its expiry.
+     * Releases a hold that is past its expiry.
      *
-     * @return false if there was none
+     * @return false if somebody else is working on the payment or has closed it
      */
     @Transactional
-    public boolean expireNext() {
-        return payments.lockNextExpired()
+    public boolean expire(String id) {
+        return payments.lockIfOpen(id)
                 .map(payment -> {
                     release(payment, Payment.Status.EXPIRED, TimelineEvent.Type.EXPIRED);
                     return true;
                 })
                 .orElse(false);
+    }
+
+    /** The payment and its steps as of the same moment. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Timeline timeline(String id) {
+        return new Timeline(get(id), payments.timeline(id));
     }
 
     /** What the open payments of an account held at a time. The caller must have closed the account until then. */

@@ -20,7 +20,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
-import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,8 +64,6 @@ class PaymentController {
             Long amount,
 
             @Size(min = 1, max = 140) @PlainText String reference) {}
-
-    record Timeline(PaymentView payment, List<TimelineEvent> events) {}
 
     private final PaymentService service;
     private final PaymentStore payments;
@@ -147,7 +144,7 @@ class PaymentController {
     /** Every step of the payment with the request that caused it. */
     @GetMapping("/{id}/timeline")
     Timeline timeline(@PathVariable @Pattern(regexp = Ids.PAYMENT) String id) {
-        return new Timeline(get(id), payments.timeline(id));
+        return service.timeline(id);
     }
 
     private ResponseEntity<PaymentView> create(

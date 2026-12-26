@@ -88,13 +88,21 @@ class PaymentStore {
                 .optional();
     }
 
-    /** Locks one open payment that is past its expiry and that nobody else is working on. */
+    /** Open payments that are past their expiry, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> expired(int limit) {
+        return jdbc.sql("""
+                        select id from payment where status = 'AUTHORIZED' and expires_at <= clock_timestamp()
+                         order by expires_at limit :limit
+                        """).param("limit", limit).query(String.class).list();
+    }
+
+    /** Locks the payment if it is still open and nobody else is working on it. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Payment> lockNextExpired() {
-        return jdbc.sql("select " + COLUMNS + """
-                         from payment where status = 'AUTHORIZED' and expires_at <= clock_timestamp()
-                         order by expires_at limit 1 for update skip locked
-                        """)
+    public Optional<Payment> lockIfOpen(String id) {
+        return jdbc.sql("select " + COLUMNS
+                        + " from payment where id = :id and status = 'AUTHORIZED' for update skip locked")
+                .param("id", id)
                 .query((rs, row) -> payment(rs))
                 .optional();
     }
