@@ -52,7 +52,7 @@ Integration tests start PostgreSQL with Testcontainers, so Docker must be runnin
 |---|---|---|
 | 1 | Accounts, ledger schema, invariants, deposits and withdrawals, balances and statements | Done |
 | 2 | Transfers, reversals, idempotency, concurrency control | Done |
-| 3 | Holds, capture, void, expiry, refunds | Planned |
+| 3 | Holds, capture, void, expiry, refunds | Done |
 | 4 | Outbox, Kafka events, idempotent consumer | Planned |
 | 5 | Reconciliation, security, observability, load tests | Planned |
 | 6 | Web console | Planned |

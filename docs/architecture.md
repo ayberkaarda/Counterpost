@@ -47,6 +47,9 @@ The rules exist twice on purpose. The domain gives a good error message; the dat
 | One currency per transaction and account | Composite foreign keys that include the currency |
 | No overdraft | Check constraint on the account row |
 | A transaction is reversed at most once | Unique constraint |
+| Held is the sum of the open payments | Trigger on the payment table, the only code that changes it |
+| A payment says what the ledger moved for it | Deferred constraint trigger, checked at commit |
+| A payment is captured at most once, a closed payment never reopens | Unique index and trigger |
 
 ## Concurrency
 
