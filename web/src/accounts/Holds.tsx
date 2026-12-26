@@ -65,7 +65,7 @@ export function Holds({ account, holds, complete, decisions, onCapture, onVoid }
       {!complete && (
         <p className="holds-more soft">
           Only the {holds.length} latest holds are listed here. There are more in the{' '}
-          <Link to={`/payments?account=${account}&status=AUTHORIZED`}>list of payments</Link>.
+          <Link to={`/payments?payer=${account}&status=AUTHORIZED`}>list of payments</Link>.
         </p>
       )}
     </>

@@ -67,3 +67,7 @@
     margin-left: 0;
   }
 }
+
+.payments-side {
+  margin: -1rem 0 1.25rem;
+}

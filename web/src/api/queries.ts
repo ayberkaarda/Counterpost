@@ -126,9 +126,10 @@ export function useTransaction(id: string | null) {
   });
 }
 
-/** What a list can be asked for. `account` is on either side of the payment. */
+/** What a list can be asked for. `account` is on either side of the payment, `payer` only on the paying one. */
 export interface PaymentFilter {
   account?: string;
+  payer?: string;
   status?: Payment['status'];
 }
 

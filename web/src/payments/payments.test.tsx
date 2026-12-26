@@ -42,3 +42,26 @@ it('closes the dialog of one payment when the address changes to another', async
   expect(await button('Void')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+it('keeps a filter by payer when the status changes, and says so', async () => {
+  const asked: string[] = [];
+  service.use(
+    http.get('*/v1/payments', ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return page([hold]);
+    }),
+  );
+  const user = open('/payments?payer=CUST-0417&status=AUTHORIZED');
+  expect(await screen.findByText(/^Only payments that/)).toHaveTextContent('CUST-0417 pays are listed.');
+  expect(screen.getByLabelText('Payer')).toHaveValue('CUST-0417');
+  await user.selectOptions(screen.getByLabelText('Status'), 'Voided');
+  await waitFor(() => {
+    expect(asked).toEqual(['?payer=CUST-0417&status=AUTHORIZED', '?payer=CUST-0417&status=VOIDED']);
+  });
+  await user.click(screen.getByRole('link', { name: 'List what it is paid too' }));
+  await waitFor(() => {
+    expect(asked.at(-1)).toBe('?account=CUST-0417&status=VOIDED');
+  });
+  expect(screen.getByLabelText('Account')).toHaveValue('CUST-0417');
+  expect(screen.queryByText(/^Only payments that/)).not.toBeInTheDocument();
+});

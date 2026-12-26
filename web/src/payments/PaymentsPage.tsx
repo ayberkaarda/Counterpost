@@ -26,10 +26,13 @@ function isStatus(value: string | null): value is Payment['status'] {
 export function PaymentsPage() {
   useTitle('Payments');
   const [search, setSearch] = useSearchParams();
-  const account = search.get('account') ?? '';
+  // One of both. A payer is an account too, but the list then leaves out what it is paid.
+  const payer = search.get('payer') ?? '';
+  const side = payer === '' ? 'account' : 'payer';
+  const account = payer === '' ? (search.get('account') ?? '') : payer;
   const status = search.get('status');
   const filter: PaymentFilter = {
-    ...(account === '' ? {} : { account }),
+    ...(account === '' ? {} : { [side]: account }),
     ...(isStatus(status) ? { status } : {}),
   };
   const filtered = Object.keys(filter).length > 0;
@@ -47,6 +50,8 @@ export function PaymentsPage() {
           </p>
         </div>
         <Filters
+          key={side}
+          side={side}
           account={account}
           status={isStatus(status) ? status : ''}
           onChange={(next) => {
@@ -54,6 +59,14 @@ export function PaymentsPage() {
           }}
         />
       </div>
+      {side === 'payer' && (
+        <p className="payments-side">
+          Only payments that <strong>{payer}</strong> pays are listed.{' '}
+          <Link to={`/payments?${new URLSearchParams({ account, ...(isStatus(status) ? { status } : {}) })}`}>
+            List what it is paid too
+          </Link>
+        </p>
+      )}
       {rows === undefined ? (
         payments.error ? (
           <QueryFailed
@@ -94,13 +107,14 @@ export function PaymentsPage() {
 }
 
 interface FiltersProps {
+  side: 'account' | 'payer';
   account: string;
   status: Payment['status'] | '';
   onChange: (search: Record<string, string>) => void;
 }
 
 /** The filter is part of the address, so a filtered list can be bookmarked and survives a reload. */
-function Filters({ account, status, onChange }: FiltersProps) {
+function Filters({ side, account, status, onChange }: FiltersProps) {
   const id = useId();
   const accountInput = useRef<HTMLInputElement>(null);
   // The address can change without this form, for example with the back button.
@@ -123,14 +137,14 @@ function Filters({ account, status, onChange }: FiltersProps) {
         apply(event.currentTarget);
       }}
     >
-      <label htmlFor={`${id}-account`}>Account</label>
+      <label htmlFor={`${id}-account`}>{side === 'payer' ? 'Payer' : 'Account'}</label>
       <input
         ref={accountInput}
         id={`${id}-account`}
-        name="account"
+        name={side}
         type="search"
         className="control"
-        placeholder="Payer or payee ID"
+        placeholder={side === 'payer' ? 'Payer ID' : 'Payer or payee ID'}
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}
