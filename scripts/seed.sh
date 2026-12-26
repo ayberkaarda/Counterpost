@@ -1,6 +1,7 @@
 #!/bin/sh
 # Creates sample data through the public API. Every request has a fixed key, so running it again changes nothing.
-set -eu
+# Safe to repeat after a failure: it continues where it stopped.
+set -euo pipefail
 
 token() {
   curl -sSf "$AUTH/realms/counterpost/protocol/openid-connect/token" \
@@ -10,7 +11,7 @@ token() {
 TOKEN=$(token)
 
 post() { # key, path, body, [content type]
-  curl -sSf -X POST "$API$2" -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: seed-$1" \
+  curl -sSf --retry 5 -X POST "$API$2" -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: seed-$1" \
     -H "Content-Type: ${4:-application/json}" --data-binary "$3" || { echo "Failed: $2 $3" >&2; exit 1; }
 }
 id() { sed 's/^{"id":"\([^"]*\)".*/\1/'; }
@@ -21,10 +22,13 @@ withdraw() { post "$1" /v1/withdrawals "{\"accountId\":\"$2\",\"amount\":$3,\"cu
 transfer() { post "$1" /v1/transfers "{\"fromAccountId\":\"$2\",\"toAccountId\":\"$3\",\"amount\":$4,\"currency\":\"EUR\",\"reference\":\"$5\"}" | id; }
 authorize() { post "$1" /v1/payments "{\"payerAccountId\":\"$2\",\"payeeAccountId\":\"$3\",\"amount\":$4,\"currency\":\"EUR\",\"validForSeconds\":$5,\"reference\":\"$6\"}" | id; }
 
-if curl -sSf -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/v1/accounts/CUST-0417" 2> /dev/null; then
+# The reconciliation is the last step, so its presence means that everything is there.
+runs=$(curl -sSf -H "Authorization: Bearer $TOKEN" "$API/v1/reconciliations?limit=1")
+case "$runs" in *'"id":"rec_'*)
   echo "Sample data is already there."
   exit 0
-fi
+  ;;
+esac
 
 open CUST-0291 EUR "Nora Lindqvist"
 open CUST-0417 EUR "Tomas Vrba"
@@ -83,5 +87,5 @@ STL-0009,$u1,480000,USD
 STL-0010,$j1,125000,JPY
 STL-0171,txn_UNKNOWN,1820,EUR
 "
-post reconciliation "/v1/reconciliations?date=$today" "$file" text/csv > /dev/null
+post "reconciliation-$today" "/v1/reconciliations?date=$today" "$file" text/csv > /dev/null
 echo "Sample data created."
