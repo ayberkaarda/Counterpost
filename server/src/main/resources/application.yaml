@@ -44,6 +44,8 @@ spring:
         heartbeat.interval.ms: 3000
     listener:
       ack-mode: record
+      # Continues the trace of the request that caused the event.
+      observation-enabled: true
     admin:
       # Created by the publisher. The service starts and moves money without Kafka; events wait in the outbox.
       auto-create: false
@@ -52,6 +54,14 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The issuer is what tokens must name. The keys may be fetched from another address inside a network.
+          issuer-uri: ${COUNTERPOST_AUTH_ISSUER:http://localhost:8180/realms/counterpost}
+          jwk-set-uri: ${COUNTERPOST_AUTH_KEYS:http://localhost:8180/realms/counterpost/protocol/openid-connect/certs}
+          audiences: counterpost-api
   servlet:
     multipart:
       enabled: false
@@ -74,14 +84,39 @@ server:
     include-message: never
 
 management:
+  server:
+    # Health and metrics are for the operator, not for clients. Do not publish this port.
+    port: ${COUNTERPOST_MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: ${COUNTERPOST_TRACE_SAMPLING:1.0}
+    export:
+      enabled: ${COUNTERPOST_TELEMETRY:false}
+  otlp:
+    metrics:
+      export:
+        enabled: ${COUNTERPOST_TELEMETRY:false}
+        url: ${COUNTERPOST_OTLP:http://localhost:4318}/v1/metrics
+        step: 15s
+  opentelemetry:
+    resource-attributes:
+      service.name: counterpost
+    tracing:
+      export:
+        otlp:
+          endpoint: ${COUNTERPOST_OTLP:http://localhost:4318}/v1/traces
 
 springdoc:
   swagger-ui:

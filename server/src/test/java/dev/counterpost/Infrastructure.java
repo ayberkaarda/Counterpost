@@ -68,6 +68,8 @@ public class Infrastructure {
             registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
             registry.add("spring.datasource.username", () -> "counterpost_app");
             registry.add("spring.datasource.password", () -> "app");
+            registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> Tokens.ISSUER);
+            registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", Tokens::keysUrl);
         };
     }
 }

@@ -3,6 +3,7 @@ package dev.counterpost;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -56,8 +57,15 @@ public class Api {
     }
 
     private static MockHttpServletRequestBuilder request(String path, String key) {
-        MockHttpServletRequestBuilder request = post(path);
+        MockHttpServletRequestBuilder request = post(path).header("Authorization", "Bearer " + Tokens.full());
         return key == null ? request : request.header("Idempotency-Key", key);
+    }
+
+    /** Uploads a settlement file. */
+    public Response upload(String key, LocalDate date, String file) {
+        return response(mvc.perform(request("/v1/reconciliations?date=" + date, key)
+                .contentType("text/csv")
+                .content(file)));
     }
 
     /** Repeats a request with the same key as long as the service is busy, as a client should. */
@@ -71,7 +79,7 @@ public class Api {
     }
 
     public Response read(String path, Object... variables) {
-        return response(mvc.perform(get(path, variables)));
+        return response(mvc.perform(get(path, variables).header("Authorization", "Bearer " + Tokens.full())));
     }
 
     private Response response(MvcTestResult result) {
