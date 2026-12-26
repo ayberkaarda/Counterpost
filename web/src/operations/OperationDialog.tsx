@@ -23,6 +23,8 @@ interface Props<K extends Kind> extends Form, Omit<Words, 'once'> {
   once?: string;
   /** False when a refusal is final, because there is nothing in the form that could be corrected. */
   correctable?: boolean;
+  /** False while something is not there yet that will be sent. */
+  complete?: boolean;
   /** Reads the form. Null means that a field is not right yet; it says so itself. */
   read: () => Inputs[K] | null;
   onDone: (outcome: Done<K>) => void;
@@ -34,7 +36,7 @@ interface Props<K extends Kind> extends Form, Omit<Words, 'once'> {
  * While an earlier operation of the same kind on the same thing has no answer, it leads to that one instead.
  */
 export function OperationDialog<K extends Kind>(props: Props<K>) {
-  const { kind, target, notDone, correctable = true, onDone, onClose } = props;
+  const { kind, target, notDone, correctable = true, complete = true, onDone, onClose } = props;
   const operations = useOperations();
   const titleId = useId();
   const first = useRef<HTMLButtonElement>(null);
@@ -100,7 +102,7 @@ export function OperationDialog<K extends Kind>(props: Props<K>) {
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (busy) return;
+            if (busy || !complete) return;
             const input = props.read();
             if (input === null) return;
             setSent(props);
@@ -128,6 +130,7 @@ export function OperationDialog<K extends Kind>(props: Props<K>) {
               ref={busy ? first : null}
               className={`button dialog-go ${danger ? 'button-danger' : 'button-primary'}`}
               aria-busy={busy}
+              disabled={!complete}
             >
               <span data-hidden={busy}>{action}</span>
               <span data-hidden={!busy}>{acting}</span>

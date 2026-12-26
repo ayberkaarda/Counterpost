@@ -19,23 +19,26 @@ export function UploadDialog({ onDone, onClose }: Props) {
   const [today] = useState(() => dayOf(Date.now()));
   const [date, setDate] = useState(today);
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [reading, setReading] = useState(false);
+  const latest = useRef<File>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const dateProblem =
     date === '' ? 'Choose the day of the file.' : date > today ? 'This day is in the future.' : null;
 
   const choose = async (chosen: File | undefined) => {
     if (!chosen) return;
+    latest.current = chosen;
+    const tooLarge = chosen.size > MOST_BYTES;
     setFile(null);
-    if (chosen.size > MOST_BYTES) {
-      setProblem('The file is larger than 10 MB.');
-      return;
-    }
-    try {
-      setFile({ name: chosen.name, text: await chosen.text() });
-      setProblem(null);
-    } catch {
-      setProblem('The file cannot be read. Choose it again.');
-    }
+    setProblem(tooLarge ? 'The file is larger than 10 MB.' : null);
+    setReading(!tooLarge);
+    if (tooLarge) return;
+    const text = await chosen.text().catch(() => null);
+    // Another file was chosen while this one was read.
+    if (latest.current !== chosen) return;
+    setReading(false);
+    if (text === null) setProblem('The file cannot be read. Choose it again.');
+    else setFile({ name: chosen.name, text });
   };
 
   return (
@@ -50,6 +53,7 @@ export function UploadDialog({ onDone, onClose }: Props) {
       deed={`compare ${file?.name ?? 'the file'}`}
       once="the comparison is stored only once"
       where={{ name: 'the list of runs', path: '/reconciliation' }}
+      complete={!reading}
       read={() => {
         if (file === null) {
           setProblem((earlier) => earlier ?? 'Choose a file.');
@@ -90,7 +94,11 @@ export function UploadDialog({ onDone, onClose }: Props) {
             <label className="button upload-button" htmlFor={id}>
               {file ? 'Choose another file' : 'Choose a file'}
             </label>
-            {file && <span className="upload-name">{file.name}</span>}
+            {reading ? (
+              <span className="soft">Reading the file…</span>
+            ) : (
+              file && <span className="upload-name">{file.name}</span>
+            )}
           </div>
           <p id={`${id}-hint`} className="field-hint" aria-live="polite">
             {problem === null ? (

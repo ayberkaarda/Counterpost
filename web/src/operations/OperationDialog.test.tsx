@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
 import { expect, it, vi } from 'vitest';
 import { answersTo, button, escape, noAnswer, open } from '../test/console';
-import { account, deposit, problem, service } from '../test/service';
+import { account, deposit, page, problem, service } from '../test/service';
 
 const withdrawn = {
   ...deposit,
@@ -181,6 +181,42 @@ it('says why the service refused the second attempt', async () => {
   await user.click(await button('Send again'));
   expect(await screen.findByRole('heading', { name: 'Not withdrawn' })).toBeInTheDocument();
   expect(screen.queryByText(/It is unknown/)).not.toBeInTheDocument();
+});
+
+it('compares the file that was chosen last, even if an earlier one is read more slowly', async () => {
+  const sent: string[] = [];
+  service.use(
+    http.post('*/v1/reconciliations', async ({ request }) => {
+      sent.push(await request.text());
+      return problem(400, 'invalid_file');
+    }),
+    http.get('*/v1/reconciliations', () => page([])),
+  );
+  /** A file that is read when the test says so. */
+  const slow = (name: string) => {
+    let finish: (text: string) => void = () => undefined;
+    const text = new Promise<string>((resolve) => (finish = resolve));
+    return { file: Object.assign(new File([], name), { text: () => text }), finish };
+  };
+  const [a, b] = [slow('a.csv'), slow('b.csv')];
+  const user = open('/reconciliation');
+  await user.click(await button('Compare a settlement file'));
+  const input = screen.getByLabelText(/^Settlement file, CSV/, { selector: 'input' });
+  await user.upload(input, a.file);
+  await user.upload(input, b.file);
+  const compare = within(screen.getByRole('dialog')).getByRole('button', { name: /^Compare/ });
+  expect(compare).toBeDisabled();
+  await act(async () => {
+    a.finish('text of a');
+    await Promise.resolve();
+  });
+  expect(compare).toBeDisabled();
+  b.finish('text of b');
+  expect(await screen.findByText('b.csv')).toBeInTheDocument();
+  await user.click(compare);
+  await waitFor(() => {
+    expect(sent).toEqual(['text of b']);
+  });
 });
 
 it('leads to a new account, but not away while it is being opened', async () => {
