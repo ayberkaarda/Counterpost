@@ -166,6 +166,7 @@ export function AuthorizeDialog({ account, onDone, onClose }: Props<Payment>) {
       acting="Authorizing…"
       deed={`put ${figure ?? ''} ${currency} on hold for ${payee.account?.id ?? ''}`}
       once="the money can be put on hold only once"
+      where="the holds"
       read={() => {
         const minor = amount.check();
         const other = payee.check();

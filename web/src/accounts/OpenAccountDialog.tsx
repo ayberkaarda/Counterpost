@@ -34,6 +34,7 @@ export function OpenAccountDialog({ onDone, onClose }: Props) {
       acting="Opening…"
       deed={`open the account ${id}`}
       once="the account can be opened only once"
+      where="the list of accounts"
       read={() => {
         setChecked(true);
         if (!named) nameInput.current?.focus();

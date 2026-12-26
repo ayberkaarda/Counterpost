@@ -110,6 +110,7 @@ export function VoidDialog({ payment, onDone, onClose }: Props) {
       danger
       deed={`void the hold of ${held} ${currency}`}
       once="the hold can be released only once"
+      where="the holds"
       correctable={false}
       read={() => payment.id}
       send={(id, key) =>

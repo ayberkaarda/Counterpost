@@ -50,6 +50,7 @@ export function UploadDialog({ onDone, onClose }: Props) {
       acting="Comparing…"
       deed={`compare ${file?.name ?? 'the file'}`}
       once="the comparison is stored only once"
+      where="the list of runs"
       read={() => {
         if (file === null) {
           setProblem((earlier) => earlier ?? 'Choose a file.');

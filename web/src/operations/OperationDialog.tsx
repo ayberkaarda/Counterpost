@@ -8,7 +8,8 @@ import { Icon } from '../ui/Icon';
 import { Dialog } from './Dialog';
 import { badLines, refusalText } from './refusal';
 
-interface Props<Input, Result> {
+/** What the dialog says about the operation. */
+interface Words {
   title: string;
   lead: ReactNode;
   /** The heading after a refusal, for example "Not captured". */
@@ -21,6 +22,12 @@ interface Props<Input, Result> {
   deed: string;
   /** Why a second attempt is harmless. */
   once?: string;
+  /** Where the person finds out whether it went through. */
+  where?: string;
+  children: ReactNode;
+}
+
+interface Props<Input, Result> extends Words {
   /** False when a refusal is final, because there is nothing in the form that could be corrected. */
   correctable?: boolean;
   /** Reads the form. Null means that a field is not right yet; it says so itself. */
@@ -28,7 +35,6 @@ interface Props<Input, Result> {
   send: (input: Input, key: string) => Promise<Outcome<Result>>;
   onDone: (outcome: Outcome<Result>) => void;
   onClose: () => void;
-  children: ReactNode;
 }
 
 /**
@@ -36,8 +42,7 @@ interface Props<Input, Result> {
  * is unknown whether it happened.
  */
 export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
-  const { title, lead, notDone, action, acting, danger = false, deed, onDone, onClose } = props;
-  const { once = 'the money can move only once', correctable = true, children } = props;
+  const { correctable = true, onDone, onClose } = props;
   const { session } = useConsole();
   const queries = useQueryClient();
   const titleId = useId();
@@ -57,6 +62,21 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
     }
   });
   const phase = state === corrected ? 'ready' : state.status;
+
+  // The page behind keeps refreshing, and with it the limits and balances from which the words are made. From the moment
+  // of sending the dialog speaks only about what was sent.
+  const [sent, setSent] = useState<Words>(props);
+  const {
+    title,
+    lead,
+    notDone,
+    action,
+    acting,
+    danger = false,
+    deed,
+    children,
+  } = phase === 'ready' ? props : sent;
+  const { once = 'the money can move only once', where = 'the statement' } = sent;
   const unanswered = phase === 'sending' || phase === 'lost';
 
   // The key exists only here. Leaving the page would lose it.
@@ -89,6 +109,11 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
     target.current?.focus({ preventScroll: true });
   }, [phase, unanswered, asksToLeave]);
 
+  const leave = () => {
+    if (blocker.state === 'blocked') blocker.proceed();
+    else onClose();
+  };
+
   const signIn = () => {
     mayLeave.current = true;
     void session.signIn();
@@ -106,17 +131,10 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
             It is still unknown whether the request to {deed} went through, and the key is forgotten when you
             leave.
           </p>
-          <p>Look at the ledger before you do the same thing again. It may already be there.</p>
+          <p>Check {where} before you do the same thing again. It may already be there.</p>
         </div>
         <div className="dialog-actions">
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              if (blocker.state === 'blocked') blocker.proceed();
-              else onClose();
-            }}
-          >
+          <button type="button" className="button" onClick={leave}>
             Leave
           </button>
           <button
@@ -146,8 +164,8 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
           <p>The request to {deed} was sent, but no answer came back. It may or may not have gone through.</p>
           {ended ? (
             <p>
-              <strong>Your session has ended.</strong> If sending again does not work, sign in and look at the
-              ledger before you do the same thing again.
+              <strong>Your session has ended.</strong> If sending again does not work, sign in and check{' '}
+              {where} before you do the same thing again.
             </p>
           ) : (
             <p>
@@ -246,8 +264,11 @@ export function OperationDialog<Input, Result>(props: Props<Input, Result>) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          if (busy) return;
           const input = props.read();
-          if (input !== null) void submit(input);
+          if (input === null) return;
+          setSent(props);
+          void submit(input);
         }}
       >
         <h2 id={titleId} className="dialog-title">
