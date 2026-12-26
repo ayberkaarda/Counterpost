@@ -14,6 +14,15 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    constraints {
+        runtimeOnly("at.yawk.lz4:lz4-java:1.11.4") {
+            because("the version that the Kafka client asks for has known vulnerabilities")
+        }
+        runtimeOnly("org.xerial.snappy:snappy-java:1.1.10.9") {
+            because("the version that the Kafka client asks for has known vulnerabilities")
+        }
+    }
+
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
