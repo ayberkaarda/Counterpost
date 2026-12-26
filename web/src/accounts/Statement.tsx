@@ -14,7 +14,7 @@ import './Statement.css';
 interface Props {
   account: Account;
   entries: ReturnType<typeof useEntries>;
-  /** Only entries up to this time are shown. Null for all of them. */
+  /** The time up to which the entries go. Null for all of them. */
   asOf: string | null;
   mismatches: Mismatch[];
   /** The transaction whose two sides are shown. */
@@ -36,30 +36,24 @@ interface Row {
  * Splits what is loaded into the entries to show and the one before them. That one is held back, because its balance is
  * what the oldest entry on the screen started from: the console does not calculate it.
  */
-export function splitLoaded(entries: ReturnType<typeof useEntries>, asOf: string | null) {
+export function splitLoaded(entries: ReturnType<typeof useEntries>) {
   const loaded = entries.data?.pages.flatMap((page) => page.items) ?? [];
   const carried = entries.hasNextPage ? (loaded.at(-1) ?? null) : null;
-  const shown = carried ? loaded.slice(0, -1) : loaded;
-  const until = asOf === null ? Infinity : Date.parse(asOf);
-  return { shown: shown.filter((entry) => Date.parse(entry.postedAt) <= until), carried };
+  return { shown: carried ? loaded.slice(0, -1) : loaded, carried };
 }
 
 export function Statement({ account, entries, asOf, mismatches, selected, onSelect, detail }: Props) {
   const narrow = useNarrow();
   const [query, setQuery] = useState('');
-  const { shown, carried } = splitLoaded(entries, asOf);
-  const { reached, searching } = entries;
+  const { shown, carried } = splitLoaded(entries);
   const wanted = query.trim().toLowerCase();
   const matching = wanted === '' ? shown : shown.filter((entry) => searchable(entry).includes(wanted));
   const rows = matching.map((entry) => rowOf(entry, mismatches));
-  // Until the pages reach the chosen time, the balance before them is from after it.
-  const start = !reached
-    ? null
-    : carried
-      ? { time: carried.postedAt, words: 'Brought forward', balance: carried.balanceAfter }
-      : asOf === null || Date.parse(account.openedAt) <= Date.parse(asOf)
-        ? { time: account.openedAt, words: 'Account opened', balance: 0 }
-        : null;
+  const start = carried
+    ? { time: carried.postedAt, words: 'Brought forward', balance: carried.balanceAfter }
+    : asOf === null || Date.parse(account.openedAt) <= Date.parse(asOf)
+      ? { time: account.openedAt, words: 'Account opened', balance: 0 }
+      : null;
   const parts = { account, rows, start: wanted === '' ? start : null, selected, onSelect, detail };
 
   return (
@@ -81,7 +75,7 @@ export function Statement({ account, entries, asOf, mismatches, selected, onSele
           }}
         />
       </div>
-      {!entries.data || searching ? (
+      {!entries.data ? (
         entries.error ? (
           <QueryFailed error={entries.error} retry={entries.refetch} what="the statement" />
         ) : (
@@ -96,9 +90,7 @@ export function Statement({ account, entries, asOf, mismatches, selected, onSele
               : shown.length === 0
                 ? asOf === null
                   ? 'No entries yet.'
-                  : !reached
-                    ? 'No entry from before this time is loaded yet. Load earlier entries.'
-                    : 'There was no entry at this time.'
+                  : 'There was no entry at this time.'
                 : ''}
           </p>
           <LoadMore query={entries}>Load earlier entries</LoadMore>

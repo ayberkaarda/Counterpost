@@ -183,6 +183,23 @@ it('says why the service refused the second attempt', async () => {
   expect(screen.queryByText(/It is unknown/)).not.toBeInTheDocument();
 });
 
+it('closes a dialog without a decision when the page goes to a past time and does not bring it back', async () => {
+  const goTo = (path: string) => {
+    act(() => {
+      window.history.replaceState(null, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+  };
+  const user = open('/accounts/CUST-0417');
+  await user.click(await button('Withdraw'));
+  goTo('/accounts/CUST-0417?asOf=2026-03-10T00:00:00Z');
+  expect(await screen.findByText(/This is a past balance/)).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  goTo('/accounts/CUST-0417');
+  expect(await button('Withdraw')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('compares the file that was chosen last, even if an earlier one is read more slowly', async () => {
   const sent: string[] = [];
   service.use(

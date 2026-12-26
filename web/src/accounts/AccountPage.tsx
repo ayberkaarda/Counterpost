@@ -69,10 +69,16 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
   const { state } = useLocation() as { state: unknown };
   const [note, setNote] = useState(typeof state === 'string' ? state : null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // What was not sent yet belongs to the present. Going back to it must not bring the dialog back.
+  const [dialogAt, setDialogAt] = useState(asOf);
+  if (dialogAt !== asOf) {
+    setDialogAt(asOf);
+    setDialog(null);
+  }
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const newest = splitLoaded(entries, asOf).shown[0]?.transactionId ?? null;
+  const newest = splitLoaded(entries).shown[0]?.transactionId ?? null;
   const selected = narrow ? chosen : (chosen ?? newest);
   const system = account.type === 'SYSTEM';
   const mayAct = asOf === null && !system && session.can('ledger:write');
