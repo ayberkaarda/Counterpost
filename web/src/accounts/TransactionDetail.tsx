@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import { type Mismatch, type Transaction, useTransaction } from '../api/queries';
-import { useConsole } from '../app/console';
 import { formatMinor } from '../money/money';
 import { canReverse } from '../operations/MoneyDialogs';
 import { KIND_WORDS } from '../reconciliation/words';
@@ -21,14 +20,14 @@ interface Props {
   transactionId: string;
   account: string;
   mismatch: Mismatch | undefined;
-  onReverse: (transaction: Transaction) => void;
+  /** Null when nothing may be done on this page. */
+  onReverse: ((transaction: Transaction) => void) | null;
   /** On a phone the row above says already what this is. */
   titled: boolean;
 }
 
 /** Both sides of one transaction. */
 export function TransactionDetail({ transactionId, account, mismatch, onReverse, titled }: Props) {
-  const { session } = useConsole();
   const { data, error, refetch } = useTransaction(transactionId);
   if (!data) {
     return error ? (
@@ -96,7 +95,7 @@ export function TransactionDetail({ transactionId, account, mismatch, onReverse,
           </Link>
         </p>
       )}
-      {session.can('ledger:write') && canReverse(data) && (
+      {onReverse && canReverse(data) && (
         <button
           type="button"
           className="button transaction-reverse"

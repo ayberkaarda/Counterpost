@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { useConsole } from '../app/console';
 import { answer, type Schemas } from './client';
 
@@ -76,22 +77,44 @@ export function byExpiry(a: Payment, b: Payment): number {
   return Date.parse(a.expiresAt) - Date.parse(b.expiresAt);
 }
 
-export function useEntries(account: string) {
+/** So many pages of a past statement are loaded without being asked for. */
+const PAGES_AT_ONCE = 5;
+
+/**
+ * The statement, the latest entry first. The service has no statement of a past time, so for one the pages are loaded
+ * until they reach it. What happened before that time does not change any more, so they are not refreshed.
+ */
+export function useEntries(account: string, asOf: string | null) {
   const { api } = useConsole();
-  return useInfiniteQuery({
-    queryKey: ['entries', account],
+  const past = asOf !== null;
+  const entries = useInfiniteQuery({
+    queryKey: ['entries', account, asOf],
     queryFn: ({ pageParam }) =>
       answer(
         api.GET('/v1/accounts/{id}/entries', {
           params: {
             path: { id: account },
-            query: { limit: 26, ...(pageParam === null ? {} : { cursor: Number(pageParam) }) },
+            query: { limit: past ? MOST : 26, ...(pageParam === null ? {} : { cursor: Number(pageParam) }) },
           },
         }),
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
+    ...(past ? { refetchInterval: false, staleTime: Infinity } : {}),
   });
+
+  const { data, hasNextPage, isFetching, isError, fetchNextPage } = entries;
+  const loaded = data?.pages.length ?? 0;
+  // The oldest loaded entry only lends its balance to the row before it, so the one after it must be old enough too.
+  const old = data?.pages.flatMap((page) => page.items).at(-2);
+  const reached =
+    !past || !hasNextPage || (old !== undefined && Date.parse(old.postedAt) <= Date.parse(asOf));
+  const searching = !reached && !isError && loaded < PAGES_AT_ONCE;
+  useEffect(() => {
+    if (searching && !isFetching) void fetchNextPage();
+    // A fast answer can arrive before React has shown that something was being fetched, so the pages count too.
+  }, [searching, isFetching, loaded, fetchNextPage]);
+  return { ...entries, reached, searching };
 }
 
 export function useTransaction(id: string | null) {

@@ -48,12 +48,18 @@ export function Statement({ account, entries, asOf, mismatches, selected, onSele
   const narrow = useNarrow();
   const [query, setQuery] = useState('');
   const { shown, carried } = splitLoaded(entries, asOf);
+  const { reached, searching } = entries;
   const wanted = query.trim().toLowerCase();
   const matching = wanted === '' ? shown : shown.filter((entry) => searchable(entry).includes(wanted));
   const rows = matching.map((entry) => rowOf(entry, mismatches));
-  const start = carried
-    ? { time: carried.postedAt, words: 'Brought forward', balance: carried.balanceAfter }
-    : { time: account.openedAt, words: 'Account opened', balance: 0 };
+  // Until the pages reach the chosen time, the balance before them is from after it.
+  const start = !reached
+    ? null
+    : carried
+      ? { time: carried.postedAt, words: 'Brought forward', balance: carried.balanceAfter }
+      : asOf === null || Date.parse(account.openedAt) <= Date.parse(asOf)
+        ? { time: account.openedAt, words: 'Account opened', balance: 0 }
+        : null;
   const parts = { account, rows, start: wanted === '' ? start : null, selected, onSelect, detail };
 
   return (
@@ -75,7 +81,7 @@ export function Statement({ account, entries, asOf, mismatches, selected, onSele
           }}
         />
       </div>
-      {!entries.data ? (
+      {!entries.data || searching ? (
         entries.error ? (
           <QueryFailed error={entries.error} retry={entries.refetch} what="the statement" />
         ) : (
@@ -90,8 +96,8 @@ export function Statement({ account, entries, asOf, mismatches, selected, onSele
               : shown.length === 0
                 ? asOf === null
                   ? 'No entries yet.'
-                  : carried
-                    ? 'None of the loaded entries is that old. Load earlier entries.'
+                  : !reached
+                    ? 'No entry from before this time is loaded yet. Load earlier entries.'
                     : 'There was no entry at this time.'
                 : ''}
           </p>

@@ -61,7 +61,7 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
   const asOf = search.get('asOf');
   const past = useBalanceAt(id, asOf);
   const holds = useHolds(id);
-  const entries = useEntries(id);
+  const entries = useEntries(id, asOf);
   const mismatches = useAccountMismatches(id);
   const narrow = useNarrow();
 
@@ -103,9 +103,13 @@ function AccountView({ account, updatedAt }: { account: Account; updatedAt: numb
       transactionId={selected}
       account={id}
       mismatch={mismatches.data?.find((mismatch) => mismatch.transactionId === selected)}
-      onReverse={(transaction) => {
-        setDialog({ kind: 'reverse', transaction });
-      }}
+      onReverse={
+        mayAct
+          ? (transaction) => {
+              setDialog({ kind: 'reverse', transaction });
+            }
+          : null
+      }
       titled={!narrow}
     />
   );
