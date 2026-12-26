@@ -1,0 +1,2140 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Counterpost API",
+    "description" : "Accounts, payments and a double-entry ledger. Amounts are integers in minor units. Every POST needs an Idempotency-Key; repeating it returns the first response.",
+    "version" : "v1"
+  },
+  "servers" : [
+    {
+      "url" : "/"
+    }
+  ],
+  "security" : [
+    {
+      "token" : [ ]
+    }
+  ],
+  "paths" : {
+    "/v1/withdrawals" : {
+      "post" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "withdraw",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CashRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostedTransaction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transfers" : {
+      "post" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "transfer",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostedTransaction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transactions/{id}/reversals" : {
+      "post" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "reverse",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          },
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "txn_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReversalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostedTransaction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reconciliations" : {
+      "get" : {
+        "tags" : [
+          "reconciliation-controller"
+        ],
+        "operationId" : "list",
+        "parameters" : [
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64",
+              "exclusiveMinimum" : 0
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageReconciliationView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "reconciliation-controller"
+        ],
+        "operationId" : "reconcile",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          },
+          {
+            "name" : "date",
+            "in" : "query",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "text/csv" : {
+              "schema" : {
+                "type" : "string"
+              },
+              "example" : "line_id,transaction_id,amount,currency\nSTL-1,txn_7Q2M4K8Z0B6T1XWR,20500,EUR"
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconciliationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments" : {
+      "get" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "list_1",
+        "parameters" : [
+          {
+            "name" : "account",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "status",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "enum" : [
+                "AUTHORIZED",
+                "CAPTURED",
+                "VOIDED",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64",
+              "exclusiveMinimum" : 0
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagePaymentView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "authorize",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AuthorizeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}/void" : {
+      "post" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "voidPayment",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          },
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "pay_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}/refunds" : {
+      "post" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "refund",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          },
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "pay_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefundRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}/captures" : {
+      "post" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "capture",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          },
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "pay_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CaptureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deposits" : {
+      "post" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "deposit",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CashRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostedTransaction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts" : {
+      "get" : {
+        "tags" : [
+          "account-controller"
+        ],
+        "operationId" : "list_2",
+        "parameters" : [
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "default" : "",
+              "pattern" : "|[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageAccountView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "account-controller"
+        ],
+        "operationId" : "open",
+        "parameters" : [
+          {
+            "name" : "Idempotency-Key",
+            "in" : "header",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[\\x21-\\x7E]{1,100}"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpenAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transactions/{id}" : {
+      "get" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "transaction",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "txn_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PostedTransaction"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reconciliations/{id}" : {
+      "get" : {
+        "tags" : [
+          "reconciliation-controller"
+        ],
+        "operationId" : "get",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "rec_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reconciliations/mismatches" : {
+      "get" : {
+        "tags" : [
+          "reconciliation-controller"
+        ],
+        "operationId" : "mismatches",
+        "parameters" : [
+          {
+            "name" : "account",
+            "in" : "query",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Mismatch"
+                  }
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}" : {
+      "get" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "get_1",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "pay_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}/timeline" : {
+      "get" : {
+        "tags" : [
+          "payment-controller"
+        ],
+        "operationId" : "timeline",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "pay_[0-9A-Z]{16}"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Timeline"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts/{id}" : {
+      "get" : {
+        "tags" : [
+          "account-controller"
+        ],
+        "operationId" : "get_2",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts/{id}/entries" : {
+      "get" : {
+        "tags" : [
+          "ledger-controller"
+        ],
+        "operationId" : "statement",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "cursor",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64",
+              "exclusiveMinimum" : 0
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageStatementEntry"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts/{id}/balance" : {
+      "get" : {
+        "tags" : [
+          "balance-controller"
+        ],
+        "operationId" : "balance",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "asOf",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string",
+              "format" : "date-time"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BalanceAt"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts/{id}/activity" : {
+      "get" : {
+        "tags" : [
+          "activity-controller"
+        ],
+        "operationId" : "activity",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+            }
+          },
+          {
+            "name" : "from",
+            "in" : "query",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          },
+          {
+            "name" : "to",
+            "in" : "query",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DailyActivity"
+                  }
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "CashRequest" : {
+        "type" : "object",
+        "properties" : {
+          "accountId" : {
+            "type" : "string",
+            "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1000000000000000
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 140,
+            "minLength" : 1,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        },
+        "required" : [
+          "accountId",
+          "amount",
+          "currency"
+        ]
+      },
+      "Entry" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "accountId" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "balanceAfter" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "accountId",
+          "amount",
+          "balanceAfter",
+          "id"
+        ]
+      },
+      "PostedTransaction" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "DEPOSIT",
+              "WITHDRAWAL",
+              "TRANSFER",
+              "REVERSAL",
+              "CAPTURE",
+              "REFUND"
+            ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "reverses" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "reversedBy" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "paymentId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "postedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            }
+          }
+        },
+        "required" : [
+          "currency",
+          "entries",
+          "id",
+          "kind",
+          "paymentId",
+          "postedAt",
+          "reference",
+          "reversedBy",
+          "reverses"
+        ]
+      },
+      "TransferRequest" : {
+        "type" : "object",
+        "properties" : {
+          "fromAccountId" : {
+            "type" : "string",
+            "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "toAccountId" : {
+            "type" : "string",
+            "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1000000000000000
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 140,
+            "minLength" : 1,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        },
+        "required" : [
+          "amount",
+          "currency",
+          "fromAccountId",
+          "toAccountId"
+        ]
+      },
+      "ReversalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 140,
+            "minLength" : 1,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        }
+      },
+      "ReconciliationView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "coversUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "fileSha256" : {
+            "type" : "string"
+          },
+          "fileLines" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "matched" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "mismatchCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "coversUntil",
+          "createdAt",
+          "date",
+          "fileLines",
+          "fileSha256",
+          "id",
+          "matched",
+          "mismatchCount"
+        ]
+      },
+      "AuthorizeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "payerAccountId" : {
+            "type" : "string",
+            "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "payeeAccountId" : {
+            "type" : "string",
+            "pattern" : "[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1000000000000000
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "validForSeconds" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 2592000
+          },
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 140,
+            "minLength" : 1,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        },
+        "required" : [
+          "amount",
+          "currency",
+          "payeeAccountId",
+          "payerAccountId"
+        ]
+      },
+      "PaymentView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "payerAccountId" : {
+            "type" : "string"
+          },
+          "payeeAccountId" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [
+              "AUTHORIZED",
+              "CAPTURED",
+              "VOIDED",
+              "EXPIRED"
+            ]
+          },
+          "captured" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "refunded" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "refundable" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reference" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "authorizedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "closedAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "amount",
+          "authorizedAt",
+          "captured",
+          "closedAt",
+          "currency",
+          "expiresAt",
+          "id",
+          "payeeAccountId",
+          "payerAccountId",
+          "reference",
+          "refundable",
+          "refunded",
+          "status"
+        ]
+      },
+      "VoidRequest" : { },
+      "RefundRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1000000000000000
+          },
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 140,
+            "minLength" : 1,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        },
+        "required" : [
+          "amount"
+        ]
+      },
+      "CaptureRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0,
+            "maximum" : 1000000000000000
+          }
+        }
+      },
+      "OpenAccountRequest" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "pattern" : "(?!SYS-)[A-Z0-9][A-Z0-9-]{2,31}"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "[^\\p{Cntrl}\\p{Cs}]*"
+          }
+        },
+        "required" : [
+          "currency",
+          "id",
+          "name"
+        ]
+      },
+      "AccountView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [
+              "CUSTOMER",
+              "SYSTEM"
+            ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "posted" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "held" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "available" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "openedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "available",
+          "currency",
+          "held",
+          "id",
+          "name",
+          "openedAt",
+          "posted",
+          "type"
+        ]
+      },
+      "PageReconciliationView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReconciliationView"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "Mismatch" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "AMOUNT_DIFFERS",
+              "CURRENCY_DIFFERS",
+              "MISSING_IN_FILE",
+              "MISSING_IN_LEDGER",
+              "DUPLICATE_LINE"
+            ]
+          },
+          "lineId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "transactionId" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "ledgerAmount" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "ledgerCurrency" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "fileAmount" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "fileCurrency" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "difference" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "accountId",
+          "difference",
+          "fileAmount",
+          "fileCurrency",
+          "kind",
+          "ledgerAmount",
+          "ledgerCurrency",
+          "lineId",
+          "transactionId"
+        ]
+      },
+      "Report" : {
+        "type" : "object",
+        "properties" : {
+          "reconciliation" : {
+            "$ref" : "#/components/schemas/ReconciliationView"
+          },
+          "mismatches" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Mismatch"
+            }
+          }
+        },
+        "required" : [
+          "mismatches",
+          "reconciliation"
+        ]
+      },
+      "PagePaymentView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentView"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "Announcement" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "partition" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32"
+          },
+          "offset" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "publishedAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "id",
+          "offset",
+          "partition",
+          "publishedAt",
+          "type"
+        ]
+      },
+      "Balances" : {
+        "type" : "object",
+        "properties" : {
+          "postedBefore" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "postedAfter" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "availableBefore" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "availableAfter" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "availableAfter",
+          "availableBefore",
+          "postedAfter",
+          "postedBefore"
+        ]
+      },
+      "Request" : {
+        "type" : "object",
+        "properties" : {
+          "operation" : {
+            "type" : "string"
+          },
+          "idempotencyKey" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "receivedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lastReceivedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "idempotencyKey",
+          "lastReceivedAt",
+          "operation",
+          "receivedCount",
+          "status"
+        ]
+      },
+      "Timeline" : {
+        "type" : "object",
+        "properties" : {
+          "payment" : {
+            "$ref" : "#/components/schemas/PaymentView"
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TimelineEvent"
+            }
+          }
+        },
+        "required" : [
+          "events",
+          "payment"
+        ]
+      },
+      "TimelineEvent" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "enum" : [
+              "AUTHORIZED",
+              "CAPTURED",
+              "VOIDED",
+              "EXPIRED",
+              "REFUNDED"
+            ]
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "transactionId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "payer" : {
+            "$ref" : "#/components/schemas/Balances"
+          },
+          "request" : {
+            "anyOf" : [
+              {
+                "$ref" : "#/components/schemas/Request"
+              },
+              {
+                "type" : "null"
+              }
+            ]
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Announcement"
+            }
+          }
+        },
+        "required" : [
+          "amount",
+          "events",
+          "occurredAt",
+          "payer",
+          "request",
+          "transactionId",
+          "type"
+        ]
+      },
+      "PageAccountView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AccountView"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "PageStatementEntry" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StatementEntry"
+            }
+          },
+          "nextCursor" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required" : [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "StatementEntry" : {
+        "type" : "object",
+        "properties" : {
+          "seq" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "entryId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "transactionId" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "DEPOSIT",
+              "WITHDRAWAL",
+              "TRANSFER",
+              "REVERSAL",
+              "CAPTURE",
+              "REFUND"
+            ]
+          },
+          "reference" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "reverses" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "paymentId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "balanceAfter" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "postedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "amount",
+          "balanceAfter",
+          "entryId",
+          "kind",
+          "paymentId",
+          "postedAt",
+          "reference",
+          "reverses",
+          "seq",
+          "transactionId"
+        ]
+      },
+      "BalanceAt" : {
+        "type" : "object",
+        "properties" : {
+          "accountId" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "posted" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "held" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "available" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "accountId",
+          "asOf",
+          "available",
+          "currency",
+          "held",
+          "posted"
+        ]
+      },
+      "DailyActivity" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "credits" : {
+            "type" : "integer"
+          },
+          "debits" : {
+            "type" : "integer"
+          },
+          "entries" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "credits",
+          "currency",
+          "day",
+          "debits",
+          "entries"
+        ]
+      },
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string",
+            "description" : "For people"
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Stable, for programs"
+          }
+        },
+        "required" : [
+          "code",
+          "detail",
+          "status",
+          "title"
+        ]
+      }
+    },
+    "securitySchemes" : {
+      "token" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

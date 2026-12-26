@@ -15,6 +15,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,8 @@ class ApiDocumentation {
     @Bean
     OpenAPI openApi() {
         return new OpenAPI()
+                // Relative, so that the document is the same wherever the service runs.
+                .servers(List.of(new Server().url("/")))
                 .info(
                         new Info()
                                 .title("Counterpost API")
