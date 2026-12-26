@@ -15,8 +15,8 @@ The schema is changed by a separate run, `java -jar counterpost.jar migrate`, wi
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `COUNTERPOST_AUTH_ISSUER` | `http://localhost:8180/realms/counterpost` | What the `iss` claim of a token must be |
-| `COUNTERPOST_AUTH_KEYS` | the same realm | Where the public keys are read. May be an internal address |
+| `COUNTERPOST_AUTH_ISSUER` | `http://localhost:8180/realms/counterpost` | The identity provider. Tokens must name it, and its keys are found through its metadata |
+| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI` | not set | Address of the public keys, only if the service cannot reach the issuer under its public name |
 | `COUNTERPOST_DB_POOL_SIZE` | 20 | Database connections |
 | `COUNTERPOST_TELEMETRY` | `false` | Sends metrics and traces with OTLP |
 | `COUNTERPOST_OTLP` | `http://localhost:4318` | The collector |
@@ -32,7 +32,7 @@ Grafana is on http://localhost:3000 with a dashboard named Counterpost. A trace 
 
 | Metric | Meaning | Look into it when |
 |---|---|---|
-| `counterpost.outbox.waiting`, `counterpost.outbox.age` | Events that are not in Kafka yet, and the age of the oldest | The age stays above a minute. Kafka is probably unreachable. Money still moves |
+| `counterpost.outbox.waiting`, `counterpost.outbox.age` | Events that are not in Kafka yet, and the age of the oldest. No value if they could not be measured | The age stays above a minute. Kafka is probably unreachable. Money still moves |
 | `counterpost.ledger.transactions` | Committed transactions by kind | |
 | `counterpost.idempotency.replays` | Requests answered with a stored response | It jumps: a client is retrying a lot |
 | `counterpost.transaction.conflicts` | Deadlocks and serialization failures that were retried | It is not zero. All writers lock in the same order, so something new does not |
