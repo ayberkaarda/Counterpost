@@ -32,12 +32,6 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The page behind a dialog does not scroll, and keeps its width without the scrollbar. */
-html:has(dialog[open]) {
-  overflow: hidden;
-  scrollbar-gutter: stable;
-}
-
 body {
   margin: 0;
   color: var(--ink);

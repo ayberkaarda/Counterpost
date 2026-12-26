@@ -13,7 +13,10 @@
   transition: transform 200ms var(--ease-out);
 }
 
+/* Neither the dialog nor its backdrop passes scrolling on to the page, whose scrollbar can so stay where it is. */
 .dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: rgb(28 33 56 / 0.42);
   transition: opacity 160ms ease;
 }
