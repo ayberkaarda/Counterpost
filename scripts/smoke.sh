@@ -33,3 +33,14 @@ key="$account-same" call 201 POST /v1/transfers "$transfer"
 call 200 GET "/v1/accounts/$account"
 grep -q '"available":10000' /tmp/smoke-body || { echo "FAIL sent twice, moved twice"; cat /tmp/smoke-body; exit 1; }
 echo "ok   sent twice, moved once"
+
+call 201 POST /v1/payments "{\"payerAccountId\":\"$account\",\"payeeAccountId\":\"$account-B\",\"amount\":4000,\"currency\":\"EUR\"}"
+payment=$(grep -o 'pay_[0-9A-Z]*' /tmp/smoke-body | head -1)
+call 201 POST "/v1/payments/$payment/captures" '{"amount":3000}'
+for _ in $(seq 30); do
+  curl -sS "$base/v1/payments/$payment/timeline" -o /tmp/smoke-body
+  [ "$(grep -o '"offset":[0-9]' /tmp/smoke-body | wc -l)" = 3 ] && published=yes && break
+  sleep 1
+done
+[ "${published:-no}" = yes ] || { echo "FAIL events not published"; cat /tmp/smoke-body; exit 1; }
+echo "ok   the three events of the payment are in Kafka"

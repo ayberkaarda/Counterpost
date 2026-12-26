@@ -20,6 +20,32 @@ services:
       timeout: 3s
       retries: 30
 
+  # One broker, enough for a demo. Not published on the host.
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx512m
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
   # Applies the migrations and exits. Only this container knows the password of the schema owner.
   migrate:
     image: counterpost-server
@@ -42,6 +68,7 @@ services:
       COUNTERPOST_DB_URL: jdbc:postgresql://postgres:5432/counterpost
       COUNTERPOST_DB_USER: counterpost_app
       COUNTERPOST_DB_PASSWORD: ${COUNTERPOST_DB_APP_PASSWORD:-app-change-me}
+      COUNTERPOST_KAFKA: kafka:9092
     ports:
       - "127.0.0.1:${COUNTERPOST_PORT:-8080}:8080"
     depends_on:
@@ -56,3 +83,4 @@ services:
 
 volumes:
   pgdata:
+  kafkadata:
