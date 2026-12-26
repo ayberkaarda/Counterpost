@@ -40,7 +40,8 @@ begin
         if (select count(*)
               from public.ledger_entry e
               join public.ledger_entry o on o.account_id = e.account_id and o.amount = -e.amount
-             where e.transaction_id = txn_id and o.transaction_id = txn.reverses) <> 2 then
+              join public.ledger_transaction original on original.id = o.transaction_id
+             where e.transaction_id = txn_id and original.id = txn.reverses and original.kind <> 'REVERSAL') <> 2 then
             raise exception 'transaction % does not mirror %', txn_id, txn.reverses
                 using errcode = 'integrity_constraint_violation';
         end if;
@@ -71,4 +72,30 @@ create table idempotency_record (
 
 create index idempotency_record_created_at on idempotency_record (created_at);
 
-grant select, insert, update, delete on idempotency_record to ${app_role};
+-- Losing or changing a record would let a repeated request move money again.
+create function idempotency_record_guard() returns trigger
+    language plpgsql as
+$$
+begin
+    if tg_op = 'DELETE' then
+        if old.created_at > clock_timestamp() - interval '1 day' then
+            raise exception 'idempotency records are kept for at least a day'
+                using errcode = 'integrity_constraint_violation';
+        end if;
+        return old;
+    end if;
+    if old.status is not null
+            and (old.status, old.location, old.body) is distinct from (new.status, new.location, new.body) then
+        raise exception 'a stored response cannot be changed' using errcode = 'integrity_constraint_violation';
+    end if;
+    return new;
+end
+$$;
+
+create trigger idempotency_record_guard
+    before update or delete on idempotency_record
+    for each row execute function idempotency_record_guard();
+
+grant select, delete on idempotency_record to ${app_role};
+grant insert (client, key, operation, request_hash) on idempotency_record to ${app_role};
+grant update (status, location, body, received_count, last_received_at) on idempotency_record to ${app_role};

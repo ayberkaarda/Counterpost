@@ -17,6 +17,11 @@ begin
         raise exception 'transaction % is closed for new entries', new.transaction_id
             using errcode = 'integrity_constraint_violation';
     end if;
+    -- A time far ahead would close the account to everyone else until then.
+    if txn.posted_at > clock_timestamp() + interval '1 hour' then
+        raise exception 'transaction % is in the future', new.transaction_id
+            using errcode = 'integrity_constraint_violation';
+    end if;
 
     select a.entry_count + 1, a.posted + new.amount into new.account_seq, new.balance_after
       from public.account a
