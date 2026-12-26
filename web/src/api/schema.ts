@@ -497,6 +497,10 @@ export interface components {
             type: "AUTHORIZED" | "CAPTURED" | "VOIDED" | "EXPIRED" | "REFUNDED";
             /** Format: int64 */
             amount: number;
+            /** Format: int64 */
+            released: number;
+            /** Format: int64 */
+            paid: number;
             /** Format: date-time */
             occurredAt: string;
             transactionId: string | null;
@@ -559,6 +563,11 @@ export interface components {
             detail: string;
             /** @description Stable, for programs */
             code: string;
+            /** @description What is wrong with which field, if the request is invalid */
+            violations?: {
+                field: string;
+                message: string;
+            }[];
         };
     };
     responses: never;

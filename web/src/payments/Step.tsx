@@ -27,13 +27,12 @@ interface Props {
   payment: Payment;
   event: Event;
   earlier: Event[];
-  latestRefund: boolean;
 }
 
 /** One step in the life of a payment: what it did to the money, and the request behind it. */
-export function Step({ payment, event, earlier, latestRefund }: Props) {
+export function Step({ payment, event, earlier }: Props) {
   const narrow = useNarrow();
-  const parts = partsOf(payment, event, earlier, latestRefund);
+  const parts = partsOf(payment, event, earlier);
   // A part narrower than an eighth of the bar has no room for its words, so the legend says them.
   const legend = narrow || parts.some(({ share }) => share < payment.amount / 8);
   const facts = <Facts payment={payment} event={event} />;
@@ -67,20 +66,10 @@ export function Step({ payment, event, earlier, latestRefund }: Props) {
   );
 }
 
-/**
- * The areas of a step, in proportion to the authorized amount. A figure is given only where the service names it:
- * neither the released part of a capture nor the state after an earlier refund is a field of the API.
- */
-function partsOf(payment: Payment, event: Event, earlier: Event[], latestRefund: boolean): Part[] {
-  const {
-    currency,
-    amount: whole,
-    captured,
-    refundable,
-    payerAccountId: payer,
-    payeeAccountId: payee,
-  } = payment;
-  const { amount } = event;
+/** The areas of a step, in proportion to the authorized amount. */
+function partsOf(payment: Payment, event: Event, earlier: Event[]): Part[] {
+  const { currency, amount: whole, captured, payerAccountId: payer, payeeAccountId: payee } = payment;
+  const { amount, released, paid } = event;
   const figure = formatMinor(amount, currency);
   switch (event.type) {
     case 'AUTHORIZED':
@@ -92,13 +81,13 @@ function partsOf(payment: Payment, event: Event, earlier: Event[], latestRefund:
       return [{ share: whole, tone: 'available', label: 'Available again', figure }];
     case 'CAPTURED': {
       const parts: Part[] = [{ share: amount, tone: 'paid', label: `To ${payee}`, figure }];
-      if (amount < whole) {
+      if (released > 0) {
         parts.push({
-          share: whole - amount,
+          share: released,
           tone: 'available',
           label: 'Released, back to available',
           short: 'Released',
-          figure: 'the rest',
+          figure: formatMinor(released, currency),
         });
       }
       return parts;
@@ -109,10 +98,10 @@ function partsOf(payment: Payment, event: Event, earlier: Event[], latestRefund:
         .reduce((share, other) => share + other.amount, 0);
       const parts: Part[] = [
         {
-          share: captured - before - amount,
+          share: paid,
           tone: 'paid',
           label: `Stays with ${payee}`,
-          ...(latestRefund ? { figure: formatMinor(refundable, currency) } : {}),
+          figure: formatMinor(paid, currency),
         },
         { share: amount, tone: 'available', label: `Refunded to ${payer}`, short: 'Refunded', figure },
         { share: before, tone: 'gone', label: 'Refunded before', short: 'Before' },

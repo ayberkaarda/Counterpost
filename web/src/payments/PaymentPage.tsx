@@ -40,7 +40,6 @@ export function PaymentPage() {
 
   const { payment, events } = data;
   const { currency, payerAccountId: payer, payeeAccountId: payee, reference } = payment;
-  const lastRefund = events.findLastIndex((event) => event.type === 'REFUNDED');
   const close = () => {
     setAction(null);
   };
@@ -71,7 +70,6 @@ export function PaymentPage() {
             payment={payment}
             event={event}
             earlier={events.slice(0, index)}
-            latestRefund={index === lastRefund}
           />
         ))}
       </ol>

@@ -1887,6 +1887,14 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "released" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "paid" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "occurredAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -1921,7 +1929,9 @@
           "amount",
           "events",
           "occurredAt",
+          "paid",
           "payer",
+          "released",
           "request",
           "transactionId",
           "type"
@@ -2119,6 +2129,25 @@
           "code" : {
             "type" : "string",
             "description" : "Stable, for programs"
+          },
+          "violations" : {
+            "type" : "array",
+            "description" : "What is wrong with which field, if the request is invalid",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "field" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "field",
+                "message"
+              ]
+            }
           }
         },
         "required" : [

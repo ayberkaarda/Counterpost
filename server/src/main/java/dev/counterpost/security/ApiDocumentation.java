@@ -5,6 +5,7 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -77,11 +78,18 @@ class ApiDocumentation {
     }
 
     private static Schema<?> problem() {
+        Schema<?> violation =
+                new ObjectSchema().addProperty("field", new StringSchema()).addProperty("message", new StringSchema());
+        violation.setRequired(List.of("field", "message"));
+        ArraySchema violations = new ArraySchema();
+        violations.setItems(violation);
+        violations.setDescription("What is wrong with which field, if the request is invalid");
         Schema<?> problem = new ObjectSchema()
                 .addProperty("status", new IntegerSchema())
                 .addProperty("title", new StringSchema())
                 .addProperty("detail", new StringSchema().description("For people"))
-                .addProperty("code", new StringSchema().description("Stable, for programs"));
+                .addProperty("code", new StringSchema().description("Stable, for programs"))
+                .addProperty("violations", violations);
         problem.setRequired(List.of("status", "title", "detail", "code"));
         return problem;
     }
