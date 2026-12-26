@@ -1,17 +1,17 @@
+import currencies from './currencies.json';
+
 /**
  * Amounts are integers in minor units, as the API sends them. The console formats and reads them but never calculates
  * with them: every number on a screen comes from the ledger.
  */
-const decimals = new Map<string, number>();
+
+/** The service's own table. The one in the browser differs from it for HUF, IDR and others. */
+const decimals = new Map<string, number>(Object.entries(currencies));
 
 export function decimalsOf(currency: string): number {
-  let digits = decimals.get(currency);
-  if (digits === undefined) {
-    digits =
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ??
-      2;
-    decimals.set(currency, digits);
-  }
+  const digits = decimals.get(currency);
+  // Guessing here could show or send a hundred times the amount.
+  if (digits === undefined) throw new Error(`Unknown currency ${currency}`);
   return digits;
 }
 

@@ -2,9 +2,13 @@ package dev.counterpost;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.counterpost.web.ValidCurrency;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Currency;
+import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.core.util.DefaultIndenter;
@@ -44,6 +48,24 @@ class ApiDocumentationTest {
         JsonNode responses = api.read("/openapi").body().at("/paths/~1v1~1transfers/post/responses");
         assertThat(responses.propertyNames()).containsExactlyInAnyOrder("201", "default");
         assertThat(responses.at("/default/content").toString()).contains("application/problem+json", "Problem");
+    }
+
+    /**
+     * The console must read "100" as the same number of minor units as the service. Browsers have tables of their own that
+     * differ from ISO 4217, for example for HUF, so the console gets this one. Copy {@code server/build/currencies.json}
+     * over the committed file after a new Java release changed it.
+     */
+    @Test
+    void theConsoleKnowsTheDecimalsOfEveryCurrency() throws IOException {
+        Map<String, Integer> digits = new TreeMap<>();
+        for (Currency currency : Currency.getAvailableCurrencies()) {
+            if (ValidCurrency.Validator.isKnown(currency.getCurrencyCode())) {
+                digits.put(currency.getCurrencyCode(), currency.getDefaultFractionDigits());
+            }
+        }
+        Files.writeString(Path.of("build/currencies.json"), json.writeValueAsString(digits));
+        assertThat(json.readTree(Files.readString(Path.of("../web/src/money/currencies.json"))))
+                .isEqualTo(json.valueToTree(digits));
     }
 
     /** After a change of the API, copy {@code server/build/openapi.json} over the committed file. */
