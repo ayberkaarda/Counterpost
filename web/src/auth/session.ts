@@ -1,4 +1,4 @@
-import { InMemoryWebStorage, UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { ErrorResponse, InMemoryWebStorage, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 
 export type Scope = 'ledger:read' | 'ledger:write' | 'reconciliation:write';
 
@@ -58,8 +58,8 @@ export async function openSession(issuer: string): Promise<Session | null> {
           current = renewed;
           return renewed.access_token;
         })
-        .catch(() => {
-          throw new SessionExpired();
+        .catch((error: unknown) => {
+          throw hasRefused(error) ? new SessionExpired() : new SessionUnavailable();
         })
         .finally(() => {
           renewal = undefined;
@@ -75,6 +75,21 @@ export class SessionExpired extends Error {
   constructor() {
     super('Your session has ended. Sign in again.');
   }
+}
+
+/** The session could not be renewed just now, for example without a network. It may work again in a moment. */
+export class SessionUnavailable extends Error {
+  constructor() {
+    super('Your sign-in could not be renewed just now.');
+  }
+}
+
+/** Answers of an identity provider that say something about the provider, not about the session. */
+const TEMPORARY = ['server_error', 'temporarily_unavailable'];
+
+function hasRefused(error: unknown): boolean {
+  if (error instanceof SessionExpired) return true;
+  return error instanceof ErrorResponse && !TEMPORARY.includes(error.error ?? '');
 }
 
 /** Only a path of this application. Anything else could lead to a foreign page. */

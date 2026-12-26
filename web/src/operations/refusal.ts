@@ -1,4 +1,5 @@
 import { Refused } from '../api/client';
+import { SessionUnavailable } from '../auth/session';
 
 /**
  * What a refusal means for the person at the screen. The service writes amounts in minor units into some of its
@@ -16,6 +17,7 @@ const WORDS: Record<string, string> = {
 };
 
 export function refusalText(error: Error): string {
+  if (error instanceof SessionUnavailable) return `${error.message} Nothing was sent. Try again in a moment.`;
   if (!(error instanceof Refused)) return error.message;
   if (error.status === 403) return 'Your user may not do this. Nothing was changed.';
   return WORDS[error.code] ?? error.message;

@@ -1,4 +1,5 @@
 import { AnswerLost, Refused } from '../api/client';
+import { SessionUnavailable } from '../auth/session';
 import { sessionHasEnded, useConsole } from '../app/console';
 import { Message } from './Message';
 
@@ -39,8 +40,12 @@ export function QueryFailed({ error, retry, what, heading = 'h2' }: Props) {
   return (
     <Message title="No answer" heading={heading}>
       <p>
-        {error instanceof AnswerLost ? 'The service did not answer' : 'Something went wrong'}, so {what}{' '}
-        cannot be shown.
+        {error instanceof AnswerLost
+          ? 'The service did not answer'
+          : error instanceof SessionUnavailable
+            ? 'Your sign-in could not be renewed just now'
+            : 'Something went wrong'}
+        , so {what} cannot be shown.
       </p>
       <button type="button" className="button" onClick={() => void retry()}>
         Try again
