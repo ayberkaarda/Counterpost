@@ -178,7 +178,7 @@ class PaymentStore {
         return jdbc.sql("""
                         select e.type, e.amount, e.occurred_at, e.transaction_id,
                                e.posted_before, e.held_before, e.posted_after, e.held_after,
-                               r.operation, r.key, r.status, r.received_count, r.last_received_at
+                               r.operation, r.key, r.status, r.received_count, r.last_received_at, e.xid::text as xid
                           from payment_event e left join idempotency_record r on r.xid = e.xid
                          where e.payment_id = :payment order by e.id
                         """)
@@ -200,7 +200,24 @@ class PaymentStore {
                                         rs.getString("key"),
                                         rs.getInt("status"),
                                         rs.getInt("received_count"),
-                                        instant(rs, "last_received_at"))))
+                                        instant(rs, "last_received_at")),
+                        announcements(rs.getString("xid"), paymentId)))
+                .list();
+    }
+
+    private List<TimelineEvent.Announcement> announcements(String xid, String paymentId) {
+        return jdbc.sql("""
+                        select id, type, kafka_partition, kafka_offset, published_at from outbox_event
+                         where xid = cast(:xid as xid8) and key = :payment order by seq
+                        """)
+                .param("xid", xid)
+                .param("payment", paymentId)
+                .query((rs, row) -> new TimelineEvent.Announcement(
+                        rs.getString("id"),
+                        rs.getString("type"),
+                        rs.getObject("kafka_partition", Integer.class),
+                        rs.getObject("kafka_offset", Long.class),
+                        instant(rs, "published_at")))
                 .list();
     }
 

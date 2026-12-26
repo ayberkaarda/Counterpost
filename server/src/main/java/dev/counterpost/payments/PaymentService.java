@@ -8,11 +8,13 @@ import dev.counterpost.domain.Journal;
 import dev.counterpost.domain.Money;
 import dev.counterpost.domain.Payment;
 import dev.counterpost.domain.Rejection;
-import dev.counterpost.ledger.Ids;
+import dev.counterpost.events.EventType;
+import dev.counterpost.events.Outbox;
 import dev.counterpost.ledger.Ledger;
 import dev.counterpost.ledger.PostedTransaction;
 import dev.counterpost.ledger.Posting;
 import dev.counterpost.web.ApiException;
+import dev.counterpost.web.Ids;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -25,11 +27,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PaymentService {
 
+    private final Outbox outbox;
     private final PaymentStore payments;
     private final Accounts accounts;
     private final Ledger ledger;
 
-    PaymentService(PaymentStore payments, Accounts accounts, Ledger ledger) {
+    PaymentService(PaymentStore payments, Accounts accounts, Ledger ledger, Outbox outbox) {
+        this.outbox = outbox;
         this.payments = payments;
         this.accounts = accounts;
         this.ledger = ledger;
@@ -52,7 +56,7 @@ public class PaymentService {
         Instant now = accounts.nextTime(payer);
         payments.authorize(id, payer, payee, amount, reference, now, now.plus(validity));
         record(id, TimelineEvent.Type.AUTHORIZED, amount, null, now, locked.get(payer));
-        return get(id);
+        return announce(EventType.PAYMENT_AUTHORIZED, id, now, null);
     }
 
     /**
@@ -75,14 +79,16 @@ public class PaymentService {
         PostedTransaction transaction = ledger.post(
                 Posting.forPayment(Journal.capture(payment.payer(), payment.payee(), amount), null, id, now));
         record(id, TimelineEvent.Type.CAPTURED, amount, transaction.id(), now, locked.get(payment.payer()));
-        return get(id);
+        PaymentView captured = announce(EventType.PAYMENT_CAPTURED, id, now, transaction);
+        announceRelease(payment, payment.amount().minus(amount), now);
+        return captured;
     }
 
     /** Gives the whole hold back to the payer. */
     @Transactional
     public PaymentView voidPayment(String id) {
         Payment payment = lock(id);
-        release(payment, Payment.Status.VOIDED, TimelineEvent.Type.VOIDED);
+        release(payment, Payment.Status.VOIDED, TimelineEvent.Type.VOIDED, EventType.PAYMENT_VOIDED);
         return get(id);
     }
 
@@ -100,7 +106,7 @@ public class PaymentService {
         PostedTransaction transaction = ledger.post(
                 Posting.forPayment(Journal.refund(payment.payee(), payment.payer(), amount), reference, id, now));
         record(id, TimelineEvent.Type.REFUNDED, amount, transaction.id(), now, locked.get(payment.payer()));
-        return get(id);
+        return announce(EventType.PAYMENT_REFUNDED, id, now, transaction);
     }
 
     /**
@@ -112,7 +118,7 @@ public class PaymentService {
     public boolean expire(String id) {
         return payments.lockIfOpen(id)
                 .map(payment -> {
-                    release(payment, Payment.Status.EXPIRED, TimelineEvent.Type.EXPIRED);
+                    release(payment, Payment.Status.EXPIRED, TimelineEvent.Type.EXPIRED, EventType.PAYMENT_EXPIRED);
                     return true;
                 })
                 .orElse(false);
@@ -130,7 +136,7 @@ public class PaymentService {
         return payments.heldAt(payer, at);
     }
 
-    private void release(Payment payment, Payment.Status status, TimelineEvent.Type type) {
+    private void release(Payment payment, Payment.Status status, TimelineEvent.Type type, EventType event) {
         Account payer = accounts.lock(payment.payer()).get(payment.payer());
         Instant now = accounts.nextTime(payment.payer());
         if (status == Payment.Status.VOIDED) {
@@ -138,6 +144,29 @@ public class PaymentService {
         }
         payments.close(payment.id(), status, 0, now);
         record(payment.id(), type, payment.amount(), null, now, payer);
+        announce(event, payment.id(), now, null);
+        announceRelease(payment, payment.amount(), now);
+    }
+
+    /** All events of a payment have its ID as the key. The lock on the payment row puts them in order. */
+    private PaymentView announce(EventType type, String id, Instant at, PostedTransaction transaction) {
+        PaymentView payment = get(id);
+        outbox.add(type, id, at, new PaymentChanged(payment, transaction));
+        return payment;
+    }
+
+    private void announceRelease(Payment payment, Money amount, Instant at) {
+        if (amount.isPositive()) {
+            outbox.add(
+                    EventType.HOLD_RELEASED,
+                    payment.id(),
+                    at,
+                    new HoldReleased(
+                            payment.id(),
+                            payment.payer().value(),
+                            amount.minor(),
+                            amount.currency().getCurrencyCode()));
+        }
     }
 
     private Payment lock(String id) {

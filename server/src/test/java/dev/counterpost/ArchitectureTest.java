@@ -22,4 +22,13 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("dev.counterpost.ledger..");
+
+    /** The consumer could move to another process: it knows events, not the code that writes the ledger. */
+    @ArchTest
+    static final ArchRule theConsumerKnowsOnlyEvents = noClasses()
+            .that()
+            .resideInAPackage("dev.counterpost.activity..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("dev.counterpost.ledger..", "dev.counterpost.payments..", "dev.counterpost.balances..");
 }

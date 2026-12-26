@@ -5,6 +5,7 @@ import dev.counterpost.domain.AccountId;
 import dev.counterpost.domain.Journal;
 import dev.counterpost.domain.Rejection;
 import dev.counterpost.web.ApiException;
+import dev.counterpost.web.Ids;
 import dev.counterpost.web.SqlStates;
 import java.sql.ResultSet;
 import java.sql.SQLException;

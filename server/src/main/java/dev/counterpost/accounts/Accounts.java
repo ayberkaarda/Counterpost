@@ -5,6 +5,8 @@ import dev.counterpost.domain.AccountId;
 import dev.counterpost.domain.Balance;
 import dev.counterpost.domain.Money;
 import dev.counterpost.domain.Rejection;
+import dev.counterpost.events.EventType;
+import dev.counterpost.events.Outbox;
 import dev.counterpost.web.ApiException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -29,9 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class Accounts {
 
+    private final Outbox outbox;
     private final JdbcClient jdbc;
 
-    Accounts(JdbcClient jdbc) {
+    Accounts(JdbcClient jdbc, Outbox outbox) {
+        this.outbox = outbox;
         this.jdbc = jdbc;
     }
 
@@ -47,8 +51,12 @@ public class Accounts {
         if (!insert(id, Account.Type.CUSTOMER, currency, name)) {
             throw new ApiException(HttpStatus.CONFLICT, "account_exists", "Account " + id + " already exists.");
         }
-        return get(id);
+        AccountView account = get(id);
+        outbox.add(EventType.ACCOUNT_OPENED, account.id(), account.openedAt(), new AccountOpened(account));
+        return account;
     }
+
+    private record AccountOpened(AccountView account) {}
 
     private boolean insert(AccountId id, Account.Type type, Currency currency, String name) {
         return jdbc.sql("""

@@ -6,6 +6,9 @@ import dev.counterpost.domain.AccountId;
 import dev.counterpost.domain.Journal;
 import dev.counterpost.domain.Money;
 import dev.counterpost.domain.Rejection;
+import dev.counterpost.events.EventType;
+import dev.counterpost.events.Outbox;
+import java.util.Arrays;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TransferService {
 
+    private final Outbox outbox;
     private final Accounts accounts;
     private final Ledger ledger;
 
-    TransferService(Accounts accounts, Ledger ledger) {
+    TransferService(Accounts accounts, Ledger ledger, Outbox outbox) {
+        this.outbox = outbox;
         this.accounts = accounts;
         this.ledger = ledger;
     }
@@ -31,7 +36,7 @@ public class TransferService {
             account.requireCurrency(amount.currency());
         }
         locked.get(from).requireAvailable(amount);
-        return ledger.post(Posting.of(journal, reference));
+        return announce(EventType.MONEY_TRANSFERRED, from, ledger.post(Posting.of(journal, reference)));
     }
 
     /** Refused if the money is no longer there, or if the transaction was already reversed. */
@@ -51,6 +56,17 @@ public class TransferService {
                 locked.get(line.account()).requireAvailable(line.amount().negated());
             }
         }
-        return ledger.post(Posting.reversal(journal, reference, transactionId));
+        // The same key as the event of the original, so that nobody hears of the correction first.
+        AccountId key = Arrays.stream(journal.accounts())
+                .filter(account -> !account.isSystem())
+                .findFirst()
+                .orElseThrow();
+        return announce(
+                EventType.TRANSACTION_REVERSED, key, ledger.post(Posting.reversal(journal, reference, transactionId)));
+    }
+
+    private PostedTransaction announce(EventType type, AccountId key, PostedTransaction transaction) {
+        outbox.add(type, key.value(), transaction.postedAt(), new MoneyMoved(transaction));
+        return transaction;
     }
 }
