@@ -136,6 +136,21 @@ public class Accounts {
     }
 
     /**
+     * The time at which the next change of these accounts takes effect. The caller must hold their locks. It is later
+     * than anything the accounts have already recorded or reported, even if the clock goes back.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Instant nextTime(AccountId... ids) {
+        return jdbc.sql("""
+                        select greatest(clock_timestamp(), max(closed_until) + interval '1 microsecond') as next
+                          from account where id = any (:ids)
+                        """)
+                .param("ids", Arrays.stream(ids).map(AccountId::value).toArray(String[]::new))
+                .query((rs, row) -> rs.getObject("next", OffsetDateTime.class).toInstant())
+                .single();
+    }
+
+    /**
      * Makes the balance at {@code until} final: waits for writers at work on the account and refuses later entries at or
      * before that time.
      *
