@@ -1,0 +1,23 @@
+package dev.counterpost.ledger;
+
+import java.security.SecureRandom;
+
+/** Random public identifiers: a prefix and 16 characters of Crockford base 32, which is 80 random bits. */
+public final class Ids {
+
+    private static final char[] ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toCharArray();
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private Ids() {}
+
+    public static String next(String prefix) {
+        byte[] random = new byte[16];
+        RANDOM.nextBytes(random);
+        StringBuilder id =
+                new StringBuilder(prefix.length() + 17).append(prefix).append('_');
+        for (byte b : random) {
+            id.append(ALPHABET[b & 31]);
+        }
+        return id.toString();
+    }
+}
