@@ -12,7 +12,7 @@ A hold is an open `payment`. The account row stores the sum of its open payments
 
 - A payment is captured once, in full or in part. The part that is not captured is released at the same moment.
 - Exactly one of capture, void and expiry ends the hold. All three lock the payment row first.
-- An expired hold cannot be captured, even if the job that releases it has not run yet.
+- An expired hold cannot be captured, even if the job that releases it has not run yet. The database refuses an expiry before its time and a capture after it.
 - Captures are corrected with refunds, in one or more parts, up to the captured amount. A refund needs available money on the payee's account.
 - At commit, the database compares what the payment says with what the ledger moved for it.
 

@@ -53,6 +53,9 @@ begin
         if new.status <> 'AUTHORIZED' or new.refunded <> 0 then
             raise exception 'a payment starts as an authorization' using errcode = 'integrity_constraint_violation';
         end if;
+        if exists (select from public.account a where a.id in (new.payer, new.payee) and a.type <> 'CUSTOMER') then
+            raise exception 'payments are between customers' using errcode = 'integrity_constraint_violation';
+        end if;
         change := new.amount;
         at := new.authorized_at;
     else
@@ -72,6 +75,14 @@ begin
         if new.status = 'AUTHORIZED' then
             return null;
         end if;
+        -- A hold ends early by capture or void, and by expiry only when its time has come. The time given must be the
+        -- present: neither a capture dated back before the expiry nor an expiry dated ahead is accepted.
+        if (new.status = 'EXPIRED') <> (new.closed_at >= old.expires_at)
+                or (new.status = 'EXPIRED' and clock_timestamp() < old.expires_at)
+                or new.closed_at < clock_timestamp() - interval '1 minute' then
+            raise exception 'payment % expires at %, it cannot be % at %',
+                old.id, old.expires_at, new.status, new.closed_at using errcode = 'integrity_constraint_violation';
+        end if;
         change := -old.amount;
         at := new.closed_at;
     end if;
@@ -80,9 +91,7 @@ begin
         raise exception 'payment % is in the future', new.id using errcode = 'integrity_constraint_violation';
     end if;
     update public.account a
-       set held = a.held + change,
-           -- The capture posts its entries at the same time, and those close the account.
-           closed_until = case when new.status = 'CAPTURED' then a.closed_until else at end
+       set held = a.held + change, closed_until = at
      where a.id = new.payer and a.closed_until < at;
     if not found then
         raise exception 'account % is closed until after %', new.payer, at
@@ -101,43 +110,46 @@ create trigger payment_not_deleted
 create trigger payment_no_truncate
     before truncate on payment for each statement execute function reject_change();
 
--- Checked at commit: what the payment says was captured and refunded is what the ledger moved, between its accounts.
-create function payment_matches_ledger() returns trigger
+-- What the payment says was captured and refunded is what the ledger moved, in the right direction each time.
+create function check_payment(payment_id text) returns void
     language plpgsql set search_path = pg_catalog, public as
 $$
 declare
     p        public.payment;
     captured numeric;
     refunded numeric;
-    strays   bigint;
+    wrong    bigint;
 begin
-    if tg_table_name = 'payment' then
-        select * into p from public.payment where id = new.id;
-    else
-        select * into p from public.payment where id = new.payment_id;
-    end if;
-    select coalesce(sum(e.amount) filter (where t.kind = 'CAPTURE' and e.account_id = p.payee), 0),
-           coalesce(sum(e.amount) filter (where t.kind = 'REFUND' and e.account_id = p.payer), 0),
-           count(*) filter (where e.account_id not in (p.payer, p.payee)
+    select * into p from public.payment where id = check_payment.payment_id;
+    select coalesce(sum(e.amount) filter (where t.kind = 'CAPTURE' and e.amount > 0), 0),
+           coalesce(sum(e.amount) filter (where t.kind = 'REFUND' and e.amount > 0), 0),
+           count(*) filter (where e.account_id <> case when (t.kind = 'CAPTURE') = (e.amount < 0)
+                                                       then p.payer else p.payee end
                                or (t.kind = 'CAPTURE' and t.posted_at <> p.closed_at)
                                or (t.kind = 'REFUND' and t.posted_at <= p.closed_at))
-      into captured, refunded, strays
+      into captured, refunded, wrong
       from public.ledger_transaction t join public.ledger_entry e on e.transaction_id = t.id
      where t.payment_id = p.id;
-    if captured <> p.captured or refunded <> p.refunded or strays > 0 then
+    if captured <> p.captured or refunded <> p.refunded or wrong > 0 then
         raise exception 'payment % says captured % and refunded %, the ledger says % and %',
             p.id, p.captured, p.refunded, captured, refunded using errcode = 'integrity_constraint_violation';
     end if;
+end
+$$;
+
+create function payment_matches_ledger() returns trigger
+    language plpgsql set search_path = pg_catalog, public as
+$$
+begin
+    perform public.check_payment(new.id);
     return null;
 end
 $$;
 
+-- Checked at commit, here after a change of the payment and below after every entry.
 create constraint trigger payment_matches_ledger
     after update on payment deferrable initially deferred
     for each row execute function payment_matches_ledger();
-create constraint trigger ledger_transaction_matches_payment
-    after insert on ledger_transaction deferrable initially deferred
-    for each row when (new.payment_id is not null) execute function payment_matches_ledger();
 
 grant select on payment to ${app_role};
 grant insert (id, payer, payee, currency, amount, reference, authorized_at, expires_at) on payment to ${app_role};
@@ -173,6 +185,7 @@ alter table idempotency_record add column xid xid8 not null default pg_current_x
 create index idempotency_record_xid on idempotency_record (xid);
 
 -- As in V3, but captures and refunds cannot be reversed: their payment would no longer match. They are refunded.
+-- Their payment is checked as well.
 create or replace function ledger_transaction_balances() returns trigger
     language plpgsql set search_path = pg_catalog, public as
 $$
@@ -214,6 +227,46 @@ begin
         raise exception 'transaction % is not a valid %: debit %, credit %', txn_id, txn.kind, debit, credit
             using errcode = 'integrity_constraint_violation';
     end if;
+    if txn.payment_id is not null then
+        perform public.check_payment(txn.payment_id);
+    end if;
     return null;
+end
+$$;
+
+-- As in V2, with one exception: the end of a hold has just closed the payer's account at the time of the capture, and
+-- the entry of that capture takes effect at the same moment.
+create or replace function ledger_entry_apply() returns trigger
+    language plpgsql security definer set search_path = pg_catalog, public as
+$$
+declare
+    txn public.ledger_transaction;
+begin
+    select * into txn from public.ledger_transaction t where t.id = new.transaction_id;
+    if not found or txn.xid <> pg_current_xact_id() then
+        raise exception 'transaction % is closed for new entries', new.transaction_id
+            using errcode = 'integrity_constraint_violation';
+    end if;
+    -- A time far ahead would close the account to everyone else until then.
+    if txn.posted_at > clock_timestamp() + interval '1 hour' then
+        raise exception 'transaction % is in the future', new.transaction_id
+            using errcode = 'integrity_constraint_violation';
+    end if;
+
+    select a.entry_count + 1, a.posted + new.amount into new.account_seq, new.balance_after
+      from public.account a
+     where a.id = new.account_id
+       and (a.closed_until < txn.posted_at
+            or (a.closed_until = txn.posted_at and txn.kind = 'CAPTURE'
+                and exists (select from public.payment p
+                             where p.id = txn.payment_id and p.payer = a.id and p.closed_at = txn.posted_at)))
+       for update;
+    if not found then
+        raise exception 'account % is missing or closed until after %', new.account_id, txn.posted_at
+            using errcode = 'integrity_constraint_violation';
+    end if;
+
+    new.posted_at := txn.posted_at;
+    return new;
 end
 $$;
