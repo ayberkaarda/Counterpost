@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Refused } from '../api/client';
-import { Bars } from './Bars';
+import { carryOut } from '../operations/commands';
+import { createOperations } from '../operations/operations';
+import { OperationsContext } from '../operations/useOperation';
 import { ConsoleContext, type Console, sessionHasEnded } from './console';
 import { routes } from './routes';
-import { LeaveUnansweredContext, type Unanswered } from './unanswered';
 
 function createQueryClient() {
   const client: QueryClient = new QueryClient({
@@ -36,24 +37,21 @@ function createQueryClient() {
 
 export function App({ value }: { value: Console }) {
   const [queries] = useState(createQueryClient);
-  const [unanswered, setUnanswered] = useState<Unanswered[]>([]);
-  const [leaveUnanswered] = useState(() => (operation: Omit<Unanswered, 'since'>) => {
-    setUnanswered((earlier) => [...earlier, { ...operation, since: Date.now() }]);
-  });
+  const [operations] = useState(() =>
+    createOperations(
+      (operation) => carryOut(value.api, operation),
+      value.session,
+      () => void queries.invalidateQueries(),
+    ),
+  );
   const [router] = useState(() => createBrowserRouter(routes));
   return (
     <ConsoleContext value={value}>
-      <QueryClientProvider client={queries}>
-        <LeaveUnansweredContext value={leaveUnanswered}>
+      <OperationsContext value={operations}>
+        <QueryClientProvider client={queries}>
           <RouterProvider router={router} />
-        </LeaveUnansweredContext>
-        <Bars
-          unanswered={unanswered}
-          onRead={(operation) => {
-            setUnanswered((earlier) => earlier.filter((other) => other !== operation));
-          }}
-        />
-      </QueryClientProvider>
+        </QueryClientProvider>
+      </OperationsContext>
     </ConsoleContext>
   );
 }

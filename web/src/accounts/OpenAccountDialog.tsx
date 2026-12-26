@@ -1,7 +1,5 @@
 import { useRef, useState } from 'react';
-import { type Outcome, outcome } from '../api/client';
-import type { Account } from '../api/queries';
-import { useConsole } from '../app/console';
+import type { Done } from '../operations/commands';
 import { Field } from '../operations/fields';
 import { OperationDialog } from '../operations/OperationDialog';
 
@@ -9,12 +7,11 @@ const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK
 const NEW_ID = /^(?!SYS-)[A-Z0-9][A-Z0-9-]{2,31}$/;
 
 interface Props {
-  onDone: (outcome: Outcome<Account>) => void;
+  onDone: (outcome: Done<'open'>) => void;
   onClose: () => void;
 }
 
 export function OpenAccountDialog({ onDone, onClose }: Props) {
-  const { api } = useConsole();
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [currency, setCurrency] = useState('EUR');
@@ -27,6 +24,8 @@ export function OpenAccountDialog({ onDone, onClose }: Props) {
 
   return (
     <OperationDialog
+      kind="open"
+      target=""
       title="Open an account"
       lead="It starts with a balance of zero."
       notDone="Not opened"
@@ -34,16 +33,13 @@ export function OpenAccountDialog({ onDone, onClose }: Props) {
       acting="Opening…"
       deed={`open the account ${id}`}
       once="the account can be opened only once"
-      where="the list of accounts"
+      where={{ name: 'the list of accounts', path: '/accounts' }}
       read={() => {
         setChecked(true);
         if (!named) nameInput.current?.focus();
         else if (!identified) idInput.current?.focus();
         return named && identified ? { id, currency, name: name.trim() } : null;
       }}
-      send={(body, key) =>
-        outcome(api.POST('/v1/accounts', { params: { header: { 'Idempotency-Key': key } }, body }))
-      }
       onDone={onDone}
       onClose={onClose}
     >

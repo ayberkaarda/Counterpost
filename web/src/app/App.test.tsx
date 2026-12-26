@@ -51,30 +51,12 @@ it('stays open after a lost answer and repeats the same request', async () => {
   await user.click(await button(/^Capture 210\.00 EUR/));
   expect(await screen.findByRole('heading', { name: 'No answer yet' })).toBeInTheDocument();
 
-  escape();
-  await user.click(await button('Leave'));
-  expect(screen.getByRole('heading', { name: 'Leave without an answer?' })).toBeInTheDocument();
-  await user.click(await button('Go back'));
-
   const dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByText(sent[0]?.key ?? 'no key')).toBeInTheDocument();
-  await user.click(await button('Send again'));
+  await user.click(dialog.getByRole('button', { name: /^Send again/ }));
   expect(await screen.findByText('Sent twice, moved once.')).toBeInTheDocument();
   expect(sent).toHaveLength(2);
   expect(sent[1]).toEqual(sent[0]);
-});
-
-it('does not leave the page while an answer is missing', async () => {
-  captures(noAnswer);
-  const user = open('/accounts');
-  await user.click(await screen.findByRole('link', { name: 'Tomas Vrba' }));
-  await user.click(await button(/^Capture pay_HOLD/));
-  await user.click(await button(/^Capture 210\.00 EUR/));
-  await screen.findByRole('heading', { name: 'No answer yet' });
-  window.history.back();
-  expect(await screen.findByRole('heading', { name: 'Leave without an answer?' })).toBeInTheDocument();
-  await user.click(await button('Leave'));
-  expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
 });
 
 it('says in words why the service refused', async () => {

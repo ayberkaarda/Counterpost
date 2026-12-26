@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { Logo } from '../ui/Logo';
+import { Bars } from './Bars';
 import { useConsole } from './console';
 import './Layout.css';
 
@@ -56,6 +57,7 @@ export function Layout() {
       <main id="main" ref={main} tabIndex={-1} className="page">
         <Outlet />
       </main>
+      <Bars />
       <ScrollRestoration />
     </>
   );

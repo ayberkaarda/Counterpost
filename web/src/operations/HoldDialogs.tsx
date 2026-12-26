@@ -1,19 +1,19 @@
-import { type Outcome, outcome } from '../api/client';
 import type { Payment } from '../api/queries';
-import { useConsole } from '../app/console';
 import { formatMinor } from '../money/money';
 import { Legend, type Part, Split } from '../ui/Split';
+import type { Done } from './commands';
 import { AmountField, useAmount } from './fields';
 import { OperationDialog } from './OperationDialog';
 
 interface Props {
   payment: Payment;
-  onDone: (outcome: Outcome<Payment>) => void;
+  onDone: (outcome: Done<'capture' | 'void' | 'refund'>) => void;
   onClose: () => void;
 }
 
+const amountOf = (minor: number | null) => (minor === null ? null : { amount: minor });
+
 export function CaptureDialog({ payment, onDone, onClose }: Props) {
-  const { api } = useConsole();
   const { currency, payeeAccountId: payee } = payment;
   const held = formatMinor(payment.amount, currency);
   const amount = useAmount(
@@ -39,22 +39,17 @@ export function CaptureDialog({ payment, onDone, onClose }: Props) {
 
   return (
     <OperationDialog
+      kind="capture"
+      target={payment.id}
       title={`Capture ${payment.id}`}
       lead={`On hold for ${payee}: ${held} ${currency}`}
       notDone="Not captured"
       action={figure === null ? 'Capture' : `Capture ${figure} ${currency}`}
       acting="Capturing…"
-      deed={`capture ${figure ?? held} ${currency}`}
+      deed={`capture ${figure ?? held} ${currency} of ${payment.id}`}
+      where={{ name: `payment ${payment.id}`, path: `/payments/${payment.id}` }}
       correctable={false}
-      read={() => amount.check()}
-      send={(minor, key) =>
-        outcome(
-          api.POST('/v1/payments/{id}/captures', {
-            params: { path: { id: payment.id }, header: { 'Idempotency-Key': key } },
-            body: { amount: minor },
-          }),
-        )
-      }
+      read={() => amountOf(amount.check())}
       onDone={onDone}
       onClose={onClose}
     >
@@ -96,31 +91,24 @@ export function CaptureDialog({ payment, onDone, onClose }: Props) {
 }
 
 export function VoidDialog({ payment, onDone, onClose }: Props) {
-  const { api } = useConsole();
   const { currency, payeeAccountId: payee } = payment;
   const held = formatMinor(payment.amount, currency);
   const parts: Part[] = [{ share: 1, tone: 'available', label: 'Back to available', figure: held }];
   return (
     <OperationDialog
+      kind="void"
+      target={payment.id}
       title={`Void ${payment.id}`}
       lead={`On hold for ${payee}: ${held} ${currency}`}
       notDone="Not voided"
       action={`Void ${held} ${currency}`}
       acting="Voiding…"
       danger
-      deed={`void the hold of ${held} ${currency}`}
+      deed={`void ${payment.id}, a hold of ${held} ${currency}`}
       once="the hold can be released only once"
-      where="the holds"
+      where={{ name: `payment ${payment.id}`, path: `/payments/${payment.id}` }}
       correctable={false}
-      read={() => payment.id}
-      send={(id, key) =>
-        outcome(
-          api.POST('/v1/payments/{id}/void', {
-            params: { path: { id }, header: { 'Idempotency-Key': key } },
-            body: {},
-          }),
-        )
-      }
+      read={() => ({})}
       onDone={onDone}
       onClose={onClose}
     >
@@ -139,7 +127,6 @@ export function VoidDialog({ payment, onDone, onClose }: Props) {
 }
 
 export function RefundDialog({ payment, onDone, onClose }: Props) {
-  const { api } = useConsole();
   const { currency, payeeAccountId: payee, payerAccountId: payer } = payment;
   const left = formatMinor(payment.refundable, currency);
   const amount = useAmount(
@@ -171,22 +158,17 @@ export function RefundDialog({ payment, onDone, onClose }: Props) {
 
   return (
     <OperationDialog
+      kind="refund"
+      target={payment.id}
       title={`Refund ${payment.id}`}
       lead={`Still refundable: ${left} ${currency}`}
       notDone="Not refunded"
       action={figure === null ? 'Refund' : `Refund ${figure} ${currency}`}
       acting="Refunding…"
-      deed={`refund ${figure ?? left} ${currency}`}
+      deed={`refund ${figure ?? left} ${currency} of ${payment.id}`}
+      where={{ name: `payment ${payment.id}`, path: `/payments/${payment.id}` }}
       correctable={false}
-      read={() => amount.check()}
-      send={(minor, key) =>
-        outcome(
-          api.POST('/v1/payments/{id}/refunds', {
-            params: { path: { id: payment.id }, header: { 'Idempotency-Key': key } },
-            body: { amount: minor },
-          }),
-        )
-      }
+      read={() => amountOf(amount.check())}
       onDone={onDone}
       onClose={onClose}
     >

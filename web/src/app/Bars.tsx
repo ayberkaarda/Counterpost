@@ -1,33 +1,41 @@
 import { type Query, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router';
+import type { Operation } from '../operations/commands';
+import { GiveUpDialog, ResumeDialog } from '../operations/UnansweredDialogs';
+import { useTooLate, useUnanswered } from '../operations/useOperation';
 import { formatClock } from '../ui/time';
 import { sessionHasEnded, useConsole } from './console';
-import type { Unanswered } from './unanswered';
 import './Bars.css';
 
-interface Props {
-  unanswered: Unanswered[];
-  onRead: (operation: Unanswered) => void;
-}
-
-/** What the person must know about the numbers on any page. Floats above the page, so that the numbers stay in place. */
-export function Bars({ unanswered, onRead }: Props) {
+/** What the person must know on any page. Floats above it, so that the numbers stay in place. */
+export function Bars() {
   const ended = useShown((queries) => queries.some((query) => sessionHasEnded(query.state.error)));
-  const updatedAt = useShown(oldest);
+  const unanswered = useUnanswered();
+  const [dialog, setDialog] = useState<{ kind: 'resume' | 'forget'; operation: Operation } | null>(null);
+  const close = () => {
+    setDialog(null);
+  };
   return (
-    <div className="bars">
-      {unanswered.map((operation) => (
-        <UnansweredBar
-          key={`${operation.deed} ${operation.since}`}
-          operation={operation}
-          updatedAt={updatedAt}
-          onRead={() => {
-            onRead(operation);
-          }}
-        />
-      ))}
-      {ended ? <SessionBar /> : <RefreshBar />}
-    </div>
+    <>
+      <div className="bars">
+        {unanswered.map((operation) => (
+          <UnansweredBar
+            key={operation.key}
+            operation={operation}
+            onResume={() => {
+              setDialog({ kind: 'resume', operation });
+            }}
+            onForget={() => {
+              setDialog({ kind: 'forget', operation });
+            }}
+          />
+        ))}
+        {ended ? <SessionBar /> : <RefreshBar />}
+      </div>
+      {dialog?.kind === 'resume' && <ResumeDialog operation={dialog.operation} onClose={close} />}
+      {dialog?.kind === 'forget' && <GiveUpDialog operation={dialog.operation} onClose={close} />}
+    </>
   );
 }
 
@@ -89,37 +97,34 @@ function RefreshBar() {
   );
 }
 
-/** Stays until the person has read it next to numbers that are newer than the operation. */
-function UnansweredBar({
-  operation: { deed, where, since },
-  updatedAt,
-  onRead,
-}: {
-  operation: Unanswered;
-  updatedAt: number | null;
-  onRead: () => void;
-}) {
-  const fresh = updatedAt !== null && updatedAt >= since;
+interface UnansweredBarProps {
+  operation: Operation;
+  onResume: () => void;
+  onForget: () => void;
+}
+
+/** Stays until the outcome is known, or until the person decides that it need not be. New numbers alone prove nothing. */
+function UnansweredBar({ operation, onResume, onForget }: UnansweredBarProps) {
+  const late = useTooLate(operation);
+  const { deed, where } = operation.words;
   return (
-    <div className="bar" role="alert">
+    <div className="bar bar-unanswered" role="alert">
       <p>
         <strong>It is unknown whether the request to {deed} went through.</strong>{' '}
-        {fresh
-          ? `Refreshed at ${formatClock(updatedAt)} UTC: check ${where} before you do it again.`
-          : `These numbers are older. Wait for new ones and check ${where} before you do it again.`}
+        {late ? 'It is too late to send it again.' : 'Sending it again is safe.'} Check{' '}
+        <Link to={where.path}>{where.name}</Link>
+        {late && ' or a settlement file'} before you do it anew.
       </p>
-      {fresh && (
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            onRead();
-            document.getElementById('main')?.focus({ preventScroll: true });
-          }}
-        >
-          Got it
+      <div className="bar-actions">
+        <button type="button" className="button bar-quiet" onClick={onForget}>
+          Forget it
         </button>
-      )}
+        {!late && (
+          <button type="button" className="button" onClick={onResume}>
+            Send again
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { type Outcome, outcome } from '../api/client';
-import type { Account, Payment, Transaction } from '../api/queries';
-import { useConsole } from '../app/console';
+import type { Account, Transaction } from '../api/queries';
 import { formatMinor } from '../money/money';
+import type { Done } from './commands';
 import { AccountField, useOtherAccount } from './AccountField';
 import { AmountField, ReferenceField, referenceOf, useAmount } from './fields';
 import { OperationDialog } from './OperationDialog';
 
-interface Props<Result> {
+interface Props<K extends 'deposit' | 'withdraw' | 'transfer' | 'authorize'> {
   account: Account;
-  onDone: (outcome: Outcome<Result>) => void;
+  onDone: (outcome: Done<K>) => void;
   onClose: () => void;
 }
+
+const statementOf = (id: string) => ({ name: `the statement of ${id}`, path: `/accounts/${id}` });
 
 const TWO_ENTRIES = 'It is recorded as two entries that add up to zero.';
 
@@ -21,8 +22,7 @@ export function CashDialog({
   account,
   onDone,
   onClose,
-}: Props<Transaction> & { kind: 'deposit' | 'withdraw' }) {
-  const { api } = useConsole();
+}: Props<'deposit' | 'withdraw'> & { kind: 'deposit' | 'withdraw' }) {
   const { currency } = account;
   const deposit = kind === 'deposit';
   const available = formatMinor(account.available, currency);
@@ -36,21 +36,20 @@ export function CashDialog({
 
   return (
     <OperationDialog
+      kind={kind}
+      target={account.id}
       title={`${verb} ${deposit ? 'to' : 'from'} ${account.id}`}
       lead={deposit ? 'Money comes from the settlement account.' : `Available: ${available} ${currency}`}
       notDone={deposit ? 'Not deposited' : 'Not withdrawn'}
       action={figure === null ? verb : `${verb} ${figure} ${currency}`}
       acting={deposit ? 'Depositing…' : 'Withdrawing…'}
-      deed={`${kind} ${figure ?? ''} ${currency}`}
+      deed={`${kind} ${figure ?? ''} ${currency} ${deposit ? 'to' : 'from'} ${account.id}`}
+      where={statementOf(account.id)}
       read={() => {
         const minor = amount.check();
         return minor === null
           ? null
           : { accountId: account.id, amount: minor, currency, ...referenceOf(reference) };
-      }}
-      send={(body, key) => {
-        const request = { params: { header: { 'Idempotency-Key': key } }, body };
-        return outcome(deposit ? api.POST('/v1/deposits', request) : api.POST('/v1/withdrawals', request));
       }}
       onDone={onDone}
       onClose={onClose}
@@ -76,8 +75,7 @@ export function CashDialog({
   );
 }
 
-export function TransferDialog({ account, onDone, onClose }: Props<Transaction>) {
-  const { api } = useConsole();
+export function TransferDialog({ account, onDone, onClose }: Props<'transfer'>) {
   const { currency } = account;
   const available = formatMinor(account.available, currency);
   const to = useOtherAccount(account);
@@ -90,12 +88,15 @@ export function TransferDialog({ account, onDone, onClose }: Props<Transaction>)
 
   return (
     <OperationDialog
+      kind="transfer"
+      target={account.id}
       title={`Transfer from ${account.id}`}
       lead={`Available: ${available} ${currency}`}
       notDone="Not transferred"
       action={figure === null ? 'Transfer' : `Transfer ${figure} ${currency}`}
       acting="Transferring…"
-      deed={`transfer ${figure ?? ''} ${currency} to ${to.account?.id ?? ''}`}
+      deed={`transfer ${figure ?? ''} ${currency} from ${account.id} to ${to.account?.id ?? ''}`}
+      where={statementOf(account.id)}
       read={() => {
         const minor = amount.check();
         const other = to.check();
@@ -108,9 +109,6 @@ export function TransferDialog({ account, onDone, onClose }: Props<Transaction>)
           ...referenceOf(reference),
         };
       }}
-      send={(body, key) =>
-        outcome(api.POST('/v1/transfers', { params: { header: { 'Idempotency-Key': key } }, body }))
-      }
       onDone={onDone}
       onClose={onClose}
     >
@@ -143,8 +141,7 @@ const VALIDITY = [
   [30 * DAY, '30 days'],
 ] as const;
 
-export function AuthorizeDialog({ account, onDone, onClose }: Props<Payment>) {
-  const { api } = useConsole();
+export function AuthorizeDialog({ account, onDone, onClose }: Props<'authorize'>) {
   const { currency } = account;
   const available = formatMinor(account.available, currency);
   const payee = useOtherAccount(account);
@@ -159,14 +156,16 @@ export function AuthorizeDialog({ account, onDone, onClose }: Props<Payment>) {
 
   return (
     <OperationDialog
+      kind="authorize"
+      target={account.id}
       title={`Authorize a payment from ${account.id}`}
       lead={`Available: ${available} ${currency}`}
       notDone="Not authorized"
       action={figure === null ? 'Authorize' : `Authorize ${figure} ${currency}`}
       acting="Authorizing…"
-      deed={`put ${figure ?? ''} ${currency} on hold for ${payee.account?.id ?? ''}`}
+      deed={`put ${figure ?? ''} ${currency} of ${account.id} on hold for ${payee.account?.id ?? ''}`}
       once="the money can be put on hold only once"
-      where="the holds"
+      where={{ name: `the holds of ${account.id}`, path: `/accounts/${account.id}` }}
       read={() => {
         const minor = amount.check();
         const other = payee.check();
@@ -180,9 +179,6 @@ export function AuthorizeDialog({ account, onDone, onClose }: Props<Payment>) {
           ...referenceOf(reference),
         };
       }}
-      send={(body, key) =>
-        outcome(api.POST('/v1/payments', { params: { header: { 'Idempotency-Key': key } }, body }))
-      }
       onDone={onDone}
       onClose={onClose}
     >
@@ -223,7 +219,7 @@ export function AuthorizeDialog({ account, onDone, onClose }: Props<Payment>) {
 
 interface ReverseProps {
   transaction: Transaction;
-  onDone: (outcome: Outcome<Transaction>) => void;
+  onDone: (outcome: Done<'reverse'>) => void;
   onClose: () => void;
 }
 
@@ -239,7 +235,6 @@ export function canReverse(transaction: Transaction): boolean {
 }
 
 export function ReverseDialog({ transaction, onDone, onClose }: ReverseProps) {
-  const { api } = useConsole();
   const { currency, entries } = transaction;
   const [reference, setReference] = useState('');
   const kind = REVERSED_KIND[transaction.kind] ?? 'transaction';
@@ -249,22 +244,17 @@ export function ReverseDialog({ transaction, onDone, onClose }: ReverseProps) {
 
   return (
     <OperationDialog
+      kind="reverse"
+      target={transaction.id}
       title={`Reverse ${transaction.id}`}
       lead={`A ${kind} of ${figure} ${currency}`}
       notDone="Not reversed"
       action={`Reverse ${figure} ${currency}`}
       acting="Reversing…"
-      deed={`reverse ${figure} ${currency}`}
+      deed={`reverse ${transaction.id}, a ${kind} of ${figure} ${currency}`}
+      where={statementOf(from?.accountId ?? '')}
       correctable={false}
       read={() => referenceOf(reference)}
-      send={(body, key) =>
-        outcome(
-          api.POST('/v1/transactions/{id}/reversals', {
-            params: { path: { id: transaction.id }, header: { 'Idempotency-Key': key } },
-            body,
-          }),
-        )
-      }
       onDone={onDone}
       onClose={onClose}
     >

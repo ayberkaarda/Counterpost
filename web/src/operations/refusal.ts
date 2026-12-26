@@ -16,15 +16,15 @@ const WORDS: Record<string, string> = {
   file_too_large: 'The file is larger than 10 MB. Nothing was compared.',
 };
 
-export function refusalText(error: Error): string {
+export function refusalText(error: unknown): string {
   if (error instanceof SessionUnavailable) return `${error.message} Nothing was sent. Try again in a moment.`;
-  if (!(error instanceof Refused)) return error.message;
+  if (!(error instanceof Refused)) return error instanceof Error ? error.message : String(error);
   if (error.status === 403) return 'Your user may not do this. Nothing was changed.';
   return WORDS[error.code] ?? error.message;
 }
 
 /** The service puts the problems of all bad lines into one text: "Line 2: … Line 7: …". */
-export function badLines(error: Error): string[] {
+export function badLines(error: unknown): string[] {
   if (!(error instanceof Refused) || error.code !== 'invalid_file') return [];
   return error.message.split(/ (?=Line \d+: )/).filter((line) => /^Line \d+: /.test(line));
 }

@@ -1,31 +1,26 @@
 import { screen, waitFor } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
 import { expect, it } from 'vitest';
-import { answersTo, button, noAnswer, open } from '../test/console';
+import { answersTo, button, open } from '../test/console';
 import { page, problem, service } from '../test/service';
 
-it('keeps saying that an outcome is unknown until the numbers are newer and the person has read it', async () => {
-  answersTo('/v1/payments/:id/captures', noAnswer);
+it('says from when the numbers are while it cannot get new ones', async () => {
   const user = open('/accounts/CUST-0417');
-  await user.click(await button(/^Capture pay_HOLD/));
-  await user.click(await button(/^Capture 210\.00 EUR/));
-  await screen.findByRole('heading', { name: 'No answer yet' });
-
+  await screen.findByText('Sum of both entries');
   service.use(http.get('*/v1/*', () => new HttpResponse(null, { status: 503 })));
-  await user.click(await button('Leave'));
-  await user.click(await button('Leave'));
-  const unknown = await screen.findByText(/unknown whether the request to capture 210\.00 EUR went through/);
-  expect(unknown.closest('p')).toHaveTextContent('These numbers are older.');
-  expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
+  answersTo('/v1/deposits', () => problem(422, 'balance_limit_exceeded'));
+  await user.click(await button('Deposit'));
+  await user.type(screen.getByLabelText('Amount to deposit, EUR'), '5{Enter}');
+  await user.click(await button('Close'));
   expect(await screen.findByText('Could not refresh.', {}, { timeout: 8_000 })).toBeInTheDocument();
   expect(screen.getByText(/Numbers are from \d\d:\d\d:\d\d UTC\./)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'CUST-0417' })).toBeInTheDocument();
 
   service.resetHandlers();
   await user.click(await button('Try again'));
-  await user.click(await button('Got it'));
-  expect(screen.queryByText(/It is unknown/)).not.toBeInTheDocument();
-  expect(screen.queryByText('Could not refresh.')).not.toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.queryByText('Could not refresh.')).not.toBeInTheDocument();
+  });
 }, 15_000);
 
 it('asks again for what an ended session refused as soon as the session works', async () => {

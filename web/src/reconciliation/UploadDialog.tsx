@@ -1,7 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { type Outcome, outcome } from '../api/client';
-import type { Run } from '../api/queries';
-import { useConsole } from '../app/console';
+import type { Done } from '../operations/commands';
 import { Field } from '../operations/fields';
 import { OperationDialog } from '../operations/OperationDialog';
 import { Icon } from '../ui/Icon';
@@ -11,12 +9,11 @@ import './UploadDialog.css';
 const MOST_BYTES = 10 * 1024 * 1024;
 
 interface Props {
-  onDone: (outcome: Outcome<Run>) => void;
+  onDone: (outcome: Done<'compare'>) => void;
   onClose: () => void;
 }
 
 export function UploadDialog({ onDone, onClose }: Props) {
-  const { api } = useConsole();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [today] = useState(() => dayOf(Date.now()));
@@ -43,6 +40,8 @@ export function UploadDialog({ onDone, onClose }: Props) {
 
   return (
     <OperationDialog
+      kind="compare"
+      target=""
       title="Compare a settlement file"
       lead="The file is compared with the ledger of one UTC day."
       notDone="Not compared"
@@ -50,7 +49,7 @@ export function UploadDialog({ onDone, onClose }: Props) {
       acting="Comparing…"
       deed={`compare ${file?.name ?? 'the file'}`}
       once="the comparison is stored only once"
-      where="the list of runs"
+      where={{ name: 'the list of runs', path: '/reconciliation' }}
       read={() => {
         if (file === null) {
           setProblem((earlier) => earlier ?? 'Choose a file.');
@@ -58,16 +57,6 @@ export function UploadDialog({ onDone, onClose }: Props) {
         }
         return file === null || dateProblem !== null ? null : { date, text: file.text };
       }}
-      send={(upload, key) =>
-        outcome(
-          api.POST('/v1/reconciliations', {
-            params: { query: { date: upload.date }, header: { 'Idempotency-Key': key } },
-            headers: { 'Content-Type': 'text/csv' },
-            body: upload.text,
-            bodySerializer: (text: string) => text,
-          }),
-        )
-      }
       onDone={onDone}
       onClose={onClose}
     >
