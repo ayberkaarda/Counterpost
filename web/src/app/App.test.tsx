@@ -24,8 +24,8 @@ it('sends nothing until the amount is right', async () => {
   const amount = screen.getByLabelText('Amount to capture, EUR');
   for (const [text, complaint] of [
     ['210.01', /The hold is 210\.00/],
-    ['10.005', /Enter an amount like/],
-    ['0', /Enter an amount like/],
+    ['10.005', /Write an amount like 1250\.00/],
+    ['1,250', /Write an amount like 1250\.00/],
   ] as const) {
     await user.clear(amount);
     await user.type(amount, `${text}{Enter}`);

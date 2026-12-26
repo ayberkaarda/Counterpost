@@ -1,5 +1,5 @@
 import { type InputHTMLAttributes, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-import { formatMinor, parseAmount } from '../money/money';
+import { amountHint, formatMinor, parseAmount } from '../money/money';
 import { Icon } from '../ui/Icon';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -60,7 +60,7 @@ export function useAmount(currency: string, limit?: Limit, initial = '') {
 
   const problemOf = (value: string) => {
     const amount = parseAmount(value, currency);
-    if (amount === null) return `Enter an amount like ${formatMinor(12000, currency)}.`;
+    if (amount === null) return amountHint(currency);
     return limit && amount > limit.minor ? limit.over : null;
   };
   const minor = problemOf(text) === null ? parseAmount(text, currency) : null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinor, parseAmount } from './money';
+import { amountHint, formatMinor, parseAmount } from './money';
 
 describe('formatMinor', () => {
   it.each([
@@ -29,6 +29,9 @@ describe('parseAmount', () => {
     ['1,255.50', 'EUR', 125550],
     [' 0.05 ', 'EUR', 5],
     ['125000', 'JPY', 125000],
+    ['125,000', 'JPY', 125000],
+    ['1,250.500', 'KWD', 1250500],
+    ['1250', 'KWD', 1250000],
     ['100', 'HUF', 10000],
     // 1.1 * 100 is not 110 in floating point.
     ['1.1', 'EUR', 110],
@@ -42,6 +45,28 @@ describe('parseAmount', () => {
       expect(parseAmount(text, 'EUR')).toBeNull();
     },
   );
+
+  // Where a comma stands before the decimals, "1,250" KWD is a thousandth of 1250.
+  it.each([
+    ['1,250', 'KWD'],
+    ['1,250', 'EUR'],
+    ['1,250.5', 'EUR'],
+    ['1,250.50', 'KWD'],
+    ['1,250,000', 'EUR'],
+    ['12,50', 'JPY'],
+  ])('refuses %s %s, which can be read in two ways', (text, currency) => {
+    expect(parseAmount(text, currency)).toBeNull();
+  });
+
+  it('reads back what the console writes', () => {
+    for (const currency of ['EUR', 'KWD', 'JPY'])
+      expect(parseAmount(formatMinor(123456789, currency), currency)).toBe(123456789);
+  });
+
+  it('says how to write an amount', () => {
+    expect(amountHint('KWD')).toContain('1250.000, with a point');
+    expect(amountHint('JPY')).toContain('1250, without decimals');
+  });
 
   it('refuses decimals that the currency does not have', () => {
     expect(parseAmount('10.5', 'JPY')).toBeNull();
