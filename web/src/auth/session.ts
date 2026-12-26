@@ -5,6 +5,8 @@ export type Scope = 'ledger:read' | 'ledger:write' | 'reconciliation:write';
 /** Who is signed in. The access token stays in memory and is never written to the browser's storage. */
 export interface Session {
   name: string;
+  /** Identifies the person at the identity provider. A name can change or be used again. */
+  subject: string;
   can(scope: Scope): boolean;
   token(): Promise<string>;
   /** Leaves the page and comes back to it with a new session. */
@@ -48,6 +50,7 @@ export async function openSession(issuer: string): Promise<Session | null> {
   let renewal: Promise<string> | undefined;
   return {
     name: user.profile.preferred_username ?? user.profile.sub,
+    subject: user.profile.sub,
     can: (scope) => scopes.has(scope),
     token: async () => {
       if ((current.expires_in ?? 0) > 30) return current.access_token;

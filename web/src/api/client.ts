@@ -5,12 +5,16 @@ import type { components, paths } from './schema';
 export type Schemas = components['schemas'];
 export type Api = Client<paths>;
 
-/** The service answered and refused. `code` is stable, `message` is for people. */
+/**
+ * The request was refused. `code` is stable, `message` is for people. `fromService` is false if something on the way
+ * refused it, for example a proxy.
+ */
 export class Refused extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     detail: string,
+    readonly fromService = false,
   ) {
     super(detail);
   }
@@ -66,8 +70,9 @@ export async function outcome<T>(call: Promise<Result<T>>): Promise<Outcome<T>> 
   if (response.ok && data !== undefined) {
     return { data, repeated: response.headers.get('Idempotency-Replayed') === 'true' };
   }
-  if (response.status >= 500) throw new AnswerLost();
-  throw refusal(response.status, result.error);
+  // 408: something on the way stopped waiting.
+  if (response.status >= 500 || response.status === 408) throw new AnswerLost();
+  throw refusal(response, result.error);
 }
 
 /** Like {@link outcome}, for requests that only read. */
@@ -80,9 +85,12 @@ interface Violations {
   violations?: { field: string; message: string }[];
 }
 
-function refusal(status: number, body: unknown): Refused {
+function refusal({ status, headers }: Response, body: unknown): Refused {
   const problem = (body ?? {}) as Partial<Schemas['Problem']> & Violations;
   const detail = problem.detail ?? `The request was refused (${status}).`;
   const fields = (problem.violations ?? []).map(({ field, message }) => `${field}: ${message}.`);
-  return new Refused(status, problem.code ?? 'unknown', [detail, ...fields].join(' '));
+  const fromService =
+    headers.get('Content-Type')?.startsWith('application/problem+json') === true &&
+    problem.code !== undefined;
+  return new Refused(status, problem.code ?? 'unknown', [detail, ...fields].join(' '), fromService);
 }

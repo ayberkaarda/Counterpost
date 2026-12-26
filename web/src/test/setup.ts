@@ -9,6 +9,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   service.resetHandlers();
+  sessionStorage.clear();
 });
 afterAll(() => {
   service.close();

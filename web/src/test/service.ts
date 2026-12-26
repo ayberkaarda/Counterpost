@@ -79,5 +79,5 @@ export const service = setupServer(
 /** What the service sends when it refuses. */
 export function problem(status: number, code: string, detail = 'Rejected') {
   const body: Schemas['Problem'] = { status, code, detail, title: 'Rejected' };
-  return HttpResponse.json(body, { status });
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } });
 }

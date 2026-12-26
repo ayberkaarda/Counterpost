@@ -4,6 +4,7 @@ import { AnswerLost, answer, createApi, outcome, Refused } from './client';
 
 const session: Session = {
   name: 'operator',
+  subject: 'anna',
   can: () => true,
   token: () => Promise.resolve('token-1'),
   signIn: () => Promise.resolve(),
@@ -42,6 +43,14 @@ describe('answer', () => {
     await expect(get(() => Promise.resolve(new Response('<html>', { status: 502 })))).rejects.toBeInstanceOf(
       AnswerLost,
     );
+  });
+
+  it('tells a refusal of the service from one of something on the way', async () => {
+    const problem = { 'Content-Type': 'application/problem+json' };
+    await expect(get(() => json(422, { code: 'x' }, problem))).rejects.toMatchObject({ fromService: true });
+    await expect(get(() => json(422, {}, problem))).rejects.toMatchObject({ fromService: false });
+    await expect(get(() => json(429, { code: 'x' }))).rejects.toMatchObject({ fromService: false });
+    await expect(get(() => json(408, {}))).rejects.toBeInstanceOf(AnswerLost);
   });
 
   it('names the fields of a malformed request', async () => {

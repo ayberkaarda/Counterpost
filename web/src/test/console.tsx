@@ -6,18 +6,19 @@ import { App } from '../app/App';
 import type { Session } from '../auth/session';
 import { service } from './service';
 
-/** Opens a page of the console as somebody who may do everything, or only read. */
-export function open(path: string, mayWrite = true) {
+/** Opens a page of the console as somebody who may do everything, or only read. `leave` closes it again. */
+export function open(path: string, mayWrite = true, subject = 'anna') {
   window.history.replaceState(null, '', path);
   const session: Session = {
     name: mayWrite ? 'operator' : 'auditor',
+    subject,
     can: (scope) => mayWrite || scope === 'ledger:read',
     token: () => Promise.resolve('token'),
     signIn: () => Promise.resolve(),
     signOut: () => Promise.resolve(),
   };
-  render(<App value={{ api: createApi(session), session, sampleData: false }} />);
-  return userEvent.setup();
+  const { unmount } = render(<App value={{ api: createApi(session), session, sampleData: false }} />);
+  return Object.assign(userEvent.setup(), { leave: unmount });
 }
 
 export const button = (name: string | RegExp) => screen.findByRole('button', { name });
