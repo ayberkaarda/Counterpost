@@ -10,6 +10,8 @@ public record StatementEntry(
         String transactionId,
         Journal.Kind kind,
         String reference,
+        String reverses,
+        String paymentId,
         long amount,
         long balanceAfter,
         Instant postedAt) {}

@@ -16,7 +16,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import java.time.Instant;
 import java.util.function.Supplier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,10 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/v1")
-class LedgerController {
+public class LedgerController {
 
     /** Far above any real payment. The balances themselves are limited by a 64-bit integer. */
-    static final long MAX_AMOUNT = 1_000_000_000_000_000L;
+    public static final long MAX_AMOUNT = 1_000_000_000_000_000L;
 
     record CashRequest(
             @NotNull @Pattern(regexp = AccountId.FORMAT, message = "not an account ID")
@@ -65,7 +64,6 @@ class LedgerController {
     private final CashService cash;
     private final TransferService transfers;
     private final Ledger ledger;
-    private final BalanceService balances;
     private final Accounts accounts;
     private final IdempotentRequests requests;
 
@@ -73,14 +71,12 @@ class LedgerController {
             CashService cash,
             TransferService transfers,
             Ledger ledger,
-            BalanceService balances,
             Accounts accounts,
             IdempotentRequests requests) {
         this.cash = cash;
         this.transfers = transfers;
         this.requests = requests;
         this.ledger = ledger;
-        this.balances = balances;
         this.accounts = accounts;
     }
 
@@ -147,13 +143,6 @@ class LedgerController {
         AccountId account = new AccountId(accounts.get(new AccountId(id)).id());
         long before = cursor == null ? Long.MAX_VALUE : cursor;
         return Page.of(ledger.statement(account, before, limit + 1), limit, StatementEntry::seq);
-    }
-
-    /** The balance now, or at a time in the past. */
-    @GetMapping("/accounts/{id}/balance")
-    BalanceAt balance(
-            @PathVariable @Pattern(regexp = AccountId.FORMAT) String id, @RequestParam(required = false) Instant asOf) {
-        return balances.balance(new AccountId(id), asOf);
     }
 
     private ResponseEntity<PostedTransaction> create(

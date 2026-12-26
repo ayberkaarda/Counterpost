@@ -1,5 +1,6 @@
 package dev.counterpost.ledger;
 
+import dev.counterpost.accounts.Accounts;
 import dev.counterpost.domain.AccountId;
 import dev.counterpost.domain.Journal;
 import dev.counterpost.domain.Rejection;
@@ -7,7 +8,6 @@ import dev.counterpost.web.ApiException;
 import dev.counterpost.web.SqlStates;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -23,29 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class Ledger {
 
     private final JdbcClient jdbc;
+    private final Accounts accounts;
 
-    Ledger(JdbcClient jdbc) {
+    Ledger(JdbcClient jdbc, Accounts accounts) {
         this.jdbc = jdbc;
+        this.accounts = accounts;
     }
 
-    /**
-     * Writes a journal. The caller must hold the locks of all its accounts, because the posting time is taken here and
-     * must be later than anything those accounts have already recorded or reported.
-     */
+    /** Writes a journal. The caller must hold the locks of all its accounts. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public PostedTransaction post(Journal journal, String reference) {
-        return write(journal, reference, null);
-    }
-
-    /** Writes the journal of a reversal and links it to the transaction that it corrects. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public PostedTransaction postReversal(Journal journal, String reference, String reverses) {
-        return write(journal, reference, reverses);
-    }
-
-    private PostedTransaction write(Journal journal, String reference, String reverses) {
+    public PostedTransaction post(Posting posting) {
         try {
-            return insert(journal, reference, reverses);
+            return insert(posting);
         } catch (DataAccessException e) {
             if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e))) {
                 throw new Rejection(
@@ -55,27 +44,23 @@ public class Ledger {
         }
     }
 
-    private PostedTransaction insert(Journal journal, String reference, String reverses) {
+    private PostedTransaction insert(Posting posting) {
+        Journal journal = posting.journal();
         String id = Ids.next("txn");
         String currency = journal.lines().getFirst().amount().currency().getCurrencyCode();
-        String[] accounts =
-                journal.lines().stream().map(line -> line.account().value()).toArray(String[]::new);
-
-        Instant postedAt = jdbc.sql("""
-                        insert into ledger_transaction (id, kind, currency, reference, reverses, posted_at)
-                        select :id, :kind, :currency, :reference, :reverses,
-                               greatest(clock_timestamp(), max(closed_until) + interval '1 microsecond')
-                          from account where id = any (:accounts)
-                        returning posted_at
+        Instant postedAt = posting.at() != null ? posting.at() : accounts.nextTime(journal.accounts());
+        jdbc.sql("""
+                        insert into ledger_transaction (id, kind, currency, reference, reverses, payment_id, posted_at)
+                        values (:id, :kind, :currency, :reference, :reverses, :payment, :postedAt)
                         """)
                 .param("id", id)
                 .param("kind", journal.kind().name())
                 .param("currency", currency)
-                .param("reference", reference)
-                .param("reverses", reverses, Types.VARCHAR)
-                .param("accounts", accounts)
-                .query((rs, row) -> instant(rs, "posted_at"))
-                .single();
+                .param("reference", posting.reference())
+                .param("reverses", posting.reverses())
+                .param("payment", posting.paymentId())
+                .param("postedAt", postedAt.atOffset(ZoneOffset.UTC))
+                .update();
 
         List<PostedTransaction.Entry> entries = journal.lines().stream()
                 .map(line -> jdbc.sql("""
@@ -90,14 +75,24 @@ public class Ledger {
                         .query((rs, row) -> entry(rs))
                         .single())
                 .toList();
-        return new PostedTransaction(id, journal.kind(), currency, reference, reverses, null, postedAt, entries);
+        return new PostedTransaction(
+                id,
+                journal.kind(),
+                currency,
+                posting.reference(),
+                posting.reverses(),
+                null,
+                posting.paymentId(),
+                postedAt,
+                entries);
     }
 
     @Transactional(readOnly = true)
     public PostedTransaction get(String id) {
         // The header first: once it is visible, its entries are as well.
         return jdbc.sql("""
-                        select t.id, t.kind, t.currency, t.reference, t.reverses, r.id as reversed_by, t.posted_at
+                        select t.id, t.kind, t.currency, t.reference, t.reverses, r.id as reversed_by, t.payment_id,
+                               t.posted_at
                           from ledger_transaction t left join ledger_transaction r on r.reverses = t.id
                          where t.id = :id
                         """)
@@ -109,6 +104,7 @@ public class Ledger {
                         rs.getString("reference"),
                         rs.getString("reverses"),
                         rs.getString("reversed_by"),
+                        rs.getString("payment_id"),
                         instant(rs, "posted_at"),
                         List.of()))
                 .optional()
@@ -128,7 +124,7 @@ public class Ledger {
     @Transactional(readOnly = true)
     public List<StatementEntry> statement(AccountId account, long before, int limit) {
         return jdbc.sql("""
-                        select e.account_seq, e.id, e.transaction_id, t.kind, t.reference, e.amount, e.balance_after,
+                        select e.account_seq, e.id, e.transaction_id, t.kind, t.reference, t.reverses, t.payment_id, e.amount, e.balance_after,
                                e.posted_at
                           from ledger_entry e join ledger_transaction t on t.id = e.transaction_id
                          where e.account_id = :account and e.account_seq < :before
@@ -143,6 +139,8 @@ public class Ledger {
                         rs.getString("transaction_id"),
                         Journal.Kind.valueOf(rs.getString("kind")),
                         rs.getString("reference"),
+                        rs.getString("reverses"),
+                        rs.getString("payment_id"),
                         rs.getLong("amount"),
                         rs.getLong("balance_after"),
                         instant(rs, "posted_at")))

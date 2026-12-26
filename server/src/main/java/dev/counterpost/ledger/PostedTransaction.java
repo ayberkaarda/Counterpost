@@ -11,6 +11,7 @@ import java.util.List;
  *
  * @param reverses the transaction that this one corrects, or null
  * @param reversedBy the transaction that corrected this one, or null
+ * @param paymentId the payment that this transaction captured or refunded, or null
  */
 public record PostedTransaction(
         String id,
@@ -19,13 +20,14 @@ public record PostedTransaction(
         String reference,
         String reverses,
         String reversedBy,
+        String paymentId,
         Instant postedAt,
         List<Entry> entries) {
 
     public record Entry(long id, String accountId, long amount, long balanceAfter) {}
 
     PostedTransaction withEntries(List<Entry> entries) {
-        return new PostedTransaction(id, kind, currency, reference, reverses, reversedBy, postedAt, entries);
+        return new PostedTransaction(id, kind, currency, reference, reverses, reversedBy, paymentId, postedAt, entries);
     }
 
     /** The journal that produced this transaction. */

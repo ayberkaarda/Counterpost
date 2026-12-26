@@ -26,14 +26,14 @@ public class CashService {
     public PostedTransaction deposit(AccountId customer, Money amount, String reference) {
         AccountId settlement = Accounts.settlement(amount.currency());
         lockCustomer(customer, settlement, amount);
-        return ledger.post(Journal.deposit(settlement, customer, amount), reference);
+        return ledger.post(Posting.of(Journal.deposit(settlement, customer, amount), reference));
     }
 
     @Transactional
     public PostedTransaction withdraw(AccountId customer, Money amount, String reference) {
         AccountId settlement = Accounts.settlement(amount.currency());
         lockCustomer(customer, settlement, amount).requireAvailable(amount);
-        return ledger.post(Journal.withdrawal(customer, settlement, amount), reference);
+        return ledger.post(Posting.of(Journal.withdrawal(customer, settlement, amount), reference));
     }
 
     private Account lockCustomer(AccountId customer, AccountId settlement, Money amount) {

@@ -31,15 +31,14 @@ public class TransferService {
             account.requireCurrency(amount.currency());
         }
         locked.get(from).requireAvailable(amount);
-        return ledger.post(journal, reference);
+        return ledger.post(Posting.of(journal, reference));
     }
 
     /** Refused if the money is no longer there, or if the transaction was already reversed. */
     @Transactional
     public PostedTransaction reverse(String transactionId, String reference) {
         Journal journal = ledger.get(transactionId).toJournal().reversal();
-        Map<AccountId, Account> locked = accounts.lock(
-                journal.lines().stream().map(Journal.Line::account).toArray(AccountId[]::new));
+        Map<AccountId, Account> locked = accounts.lock(journal.accounts());
         // Read again under the locks: a concurrent reversal needs the same accounts and is finished by now.
         String reversedBy = ledger.get(transactionId).reversedBy();
         if (reversedBy != null) {
@@ -52,6 +51,6 @@ public class TransferService {
                 locked.get(line.account()).requireAvailable(line.amount().negated());
             }
         }
-        return ledger.postReversal(journal, reference, transactionId);
+        return ledger.post(Posting.reversal(journal, reference, transactionId));
     }
 }
