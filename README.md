@@ -53,7 +53,7 @@ Integration tests start PostgreSQL with Testcontainers, so Docker must be runnin
 | 1 | Accounts, ledger schema, invariants, deposits and withdrawals, balances and statements | Done |
 | 2 | Transfers, reversals, idempotency, concurrency control | Done |
 | 3 | Holds, capture, void, expiry, refunds | Done |
-| 4 | Outbox, Kafka events, idempotent consumer | Planned |
+| 4 | Outbox, Kafka events, idempotent consumer | Done |
 | 5 | Reconciliation, security, observability, load tests | Planned |
 | 6 | Web console | Planned |
 
@@ -62,6 +62,7 @@ Integration tests start PostgreSQL with Testcontainers, so Docker must be runnin
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Modules, sign convention, balances, database rules, concurrency, failure scenarios |
+| [docs/events.md](docs/events.md) | Events, their order and delivery guarantee |
 | [docs/adr/](docs/adr/) | Decision records |
 
 ## License
