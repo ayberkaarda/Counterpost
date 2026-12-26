@@ -50,7 +50,8 @@ export async function openSession(issuer: string): Promise<Session | null> {
   let renewal: Promise<string> | undefined;
   return {
     name: user.profile.preferred_username ?? user.profile.sub,
-    subject: user.profile.sub,
+    // Unique only together with the provider that issued it.
+    subject: `${user.profile.iss} ${user.profile.sub}`,
     can: (scope) => scopes.has(scope),
     token: async () => {
       if ((current.expires_in ?? 0) > 30) return current.access_token;

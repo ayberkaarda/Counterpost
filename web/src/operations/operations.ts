@@ -39,6 +39,9 @@ interface Entry {
 
 const PREFIX = 'counterpost.unanswered.';
 
+/** Characters. Browsers keep about five million per origin. */
+const MOST_STORED = 1_000_000;
+
 /**
  * Sends operations and keeps each until its outcome is known. The key and the content are stored before anything is sent:
  * whatever happens to the page or the session, the same person can ask again with the same key instead of guessing.
@@ -147,11 +150,13 @@ function isAnswer(error: unknown): boolean {
 }
 
 function save(storage: Storage, operation: Operation): boolean {
+  const text = JSON.stringify(operation);
+  // A large settlement file would leave no room for what moves money.
+  if (text.length > MOST_STORED) return false;
   try {
-    storage.setItem(PREFIX + operation.key, JSON.stringify(operation));
+    storage.setItem(PREFIX + operation.key, text);
     return true;
   } catch {
-    // A settlement file can be larger than what a browser stores.
     return false;
   }
 }

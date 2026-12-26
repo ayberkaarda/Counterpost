@@ -118,3 +118,15 @@ it('asks for the permission again when it sends', async () => {
   expect(await operations.send(draft)).toMatchObject({ status: 'refused', error: { status: 403 } });
   expect(carryOut).not.toHaveBeenCalled();
 });
+
+it('stores no large file, so that there is room for what moves money', () => {
+  const setItem = vi.spyOn(Storage.prototype, 'setItem');
+  void create().send({
+    kind: 'compare',
+    target: '',
+    input: { date: '2026-12-26', text: 'x'.repeat(1_000_001) },
+    words: {} as Operation['words'],
+  });
+  expect(setItem).not.toHaveBeenCalled();
+  setItem.mockRestore();
+});
