@@ -44,8 +44,16 @@ export async function ownPayment(request: APIRequestContext, payer: string, amou
   return (await post(request, '/v1/payments', data)).id;
 }
 
-/** What is available, as the balance block shows it. */
-export const available = (page: Page) => page.getByRole('region', { name: /^Posted balance/ });
+/** The three figures of the balance block. Each is compared as a whole, because "100.00" contains "0.00". */
+export async function expectBalance(page: Page, posted: string, held: string | null, available: string) {
+  const block = page.getByRole('region', { name: /^Posted balance/ });
+  await expect(block.locator('.balance-figure')).toHaveText(available);
+  await expect(block.locator('.balance-head strong')).toHaveText(posted);
+  // The payments share the held area by their amounts. Its sum is in the sentence below.
+  await expect(page.getByText(/^(\S+ is|Nothing is) on hold/)).toHaveText(
+    held === null ? /^Nothing is on hold/ : new RegExp(`^${held.replace('.', '\\.')} is on hold`),
+  );
+}
 
 export async function expectAccessible(page: Page) {
   // The colours of a dialog are measured after it has faded in. An animation can also end by being cancelled.
