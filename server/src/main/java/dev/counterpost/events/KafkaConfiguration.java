@@ -1,14 +1,18 @@
 package dev.counterpost.events;
 
+import dev.counterpost.web.SqlStates;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.config.TopicConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -16,7 +20,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.transaction.TransactionException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.util.backoff.ExponentialBackOff;
 import org.springframework.util.backoff.FixedBackOff;
 
@@ -26,18 +31,34 @@ class KafkaConfiguration {
 
     static final String OUTBOX_TEMPLATE = "outboxKafkaTemplate";
 
+    static final String OUTBOX_SCHEDULER = "outboxScheduler";
+
     static final int PARTITIONS = 6;
 
     private static final Logger log = LoggerFactory.getLogger(KafkaConfiguration.class);
 
     @Bean
     KafkaAdmin.NewTopics topics(EventProperties properties) {
-        NewTopic events =
-                TopicBuilder.name(properties.topic()).partitions(PARTITIONS).build();
+        String retention = String.valueOf(properties.retention().toMillis());
+        NewTopic events = TopicBuilder.name(properties.topic())
+                .partitions(PARTITIONS)
+                .config(TopicConfig.RETENTION_MS_CONFIG, retention)
+                .build();
         NewTopic dead = TopicBuilder.name(deadLetterTopic(properties.topic()))
                 .partitions(PARTITIONS)
+                .config(TopicConfig.RETENTION_MS_CONFIG, retention)
+                // A dead record is larger than the original, because it carries the reason.
+                .config(TopicConfig.MAX_MESSAGE_BYTES_CONFIG, "2097152")
                 .build();
         return new KafkaAdmin.NewTopics(events, dead);
+    }
+
+    /** A thread of its own: a slow or absent Kafka must not hold up other jobs, such as the release of expired holds. */
+    @Bean(name = OUTBOX_SCHEDULER, defaultCandidate = false)
+    ThreadPoolTaskScheduler outboxScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setThreadNamePrefix("outbox-");
+        return scheduler;
     }
 
     /** For everything except the outbox: records that are sent on their own. */
@@ -73,6 +94,7 @@ class KafkaConfiguration {
                     error);
             return new org.apache.kafka.common.TopicPartition(deadLetterTopic(record.topic()), record.partition());
         });
+        recoverer.excludeHeader(DeadLetterPublishingRecoverer.HeaderNames.HeadersToAdd.EX_STACKTRACE);
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(200, 3));
         ExponentialBackOff untilTheDatabaseIsBack = new ExponentialBackOff(200, 2);
         untilTheDatabaseIsBack.setMaxInterval(10_000);
@@ -80,16 +102,17 @@ class KafkaConfiguration {
         return handler;
     }
 
+    /** Only trouble that passes by itself. An error that the record causes would come back forever. */
     private static boolean isDatabaseTrouble(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof org.springframework.dao.DataIntegrityViolationException) {
-                return false;
-            }
-            if (cause instanceof DataAccessException || cause instanceof TransactionException) {
+            if (cause instanceof DataAccessResourceFailureException
+                    || cause instanceof TransientDataAccessException
+                    || cause instanceof RecoverableDataAccessException
+                    || cause instanceof CannotCreateTransactionException) {
                 return true;
             }
         }
-        return false;
+        return SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(error));
     }
 
     static String deadLetterTopic(String topic) {

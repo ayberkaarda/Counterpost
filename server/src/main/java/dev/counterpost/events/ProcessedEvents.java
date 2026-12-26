@@ -29,11 +29,14 @@ public class ProcessedEvents {
                         """).param("consumer", consumer).param("event", eventId).update() == 1;
     }
 
+    /** Keeps the memory of events that are still in the outbox: those will be sent again. */
     @Transactional
     public int deleteOlderThan(Duration retention) {
-        return jdbc.sql(
-                        "delete from processed_event where processed_at < clock_timestamp() - make_interval(secs => :seconds)")
-                .param("seconds", retention.toSeconds())
-                .update();
+        return jdbc.sql("""
+                        delete from processed_event p
+                         where p.processed_at < clock_timestamp() - make_interval(secs => :seconds)
+                           and not exists (select from outbox_event o
+                                            where o.id = p.event_id and o.published_at is null)
+                        """).param("seconds", retention.toSeconds()).update();
     }
 }
