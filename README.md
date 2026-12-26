@@ -136,7 +136,7 @@ A settlement file with a wrong amount, a missing line and a line that the ledger
 | Data | PostgreSQL 18, Flyway |
 | Messaging | Apache Kafka 4.4 |
 | Console | React 19, Vite, TanStack Query, plain CSS |
-| Identity | Keycloak in the demo stack. Any provider that issues JWTs works |
+| Identity | Keycloak in the demo stack. The service accepts any provider that issues JWTs; the console expects this realm |
 | Observability | Micrometer, OpenTelemetry, Grafana |
 | Tests | JUnit, jqwik, Testcontainers, ArchUnit, Vitest, Playwright, k6 |
 

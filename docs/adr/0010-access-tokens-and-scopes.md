@@ -22,6 +22,6 @@ The Compose stack contains Keycloak with a demo realm: `operator` may do everyth
 
 ## Consequences
 
-- Any provider that issues JWTs with these scopes works. Keycloak is a choice of the demo stack.
+- The service works with any provider that issues JWTs with these scopes. Keycloak is a choice of the demo stack, and the console expects its realm and client.
 - A token stays valid until it expires, even if the user is disabled. The demo realm issues tokens for five minutes.
 - Scopes apply to the whole ledger. There is no rule yet that limits a client to certain accounts, so the API is for back-office systems and staff, not for end customers.

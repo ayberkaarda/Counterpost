@@ -136,7 +136,7 @@ Bir tutarı yanlış, bir satırı eksik ve bir satırı defterde bilinmeyen bir
 | Veri | PostgreSQL 18, Flyway |
 | Mesajlaşma | Apache Kafka 4.4 |
 | Konsol | React 19, Vite, TanStack Query, düz CSS |
-| Kimlik | Deneme ortamında Keycloak. JWT veren her sağlayıcı çalışır |
+| Kimlik | Deneme ortamında Keycloak. Servis JWT veren her sağlayıcıyı kabul eder; konsol bu alanı bekler |
 | Gözlemlenebilirlik | Micrometer, OpenTelemetry, Grafana |
 | Testler | JUnit, jqwik, Testcontainers, ArchUnit, Vitest, Playwright, k6 |
 
