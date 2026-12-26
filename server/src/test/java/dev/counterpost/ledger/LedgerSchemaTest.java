@@ -120,17 +120,36 @@ class LedgerSchemaTest {
         String original = Ids.next("txn");
         inTransaction("app", journal(original, -100, 100));
         String id = Ids.next("txn");
-        String reversal = "insert into ledger_transaction (id, kind, currency, reverses, posted_at) values ('" + id
-                + "', 'REVERSAL', 'EUR', '" + original + "', clock_timestamp())";
-        assertThatThrownBy(() -> inTransaction("app", reversal, entry(id, alice, 50), entry(id, bob, -50)))
+        assertThatThrownBy(
+                        () -> inTransaction("app", reversal(id, original), entry(id, alice, 50), entry(id, bob, -50)))
                 .hasMessageContaining("does not mirror");
     }
 
     @Test
     void refusesAnEntryBeforeATimeThatWasAlreadyReported() {
-        api.read("/v1/accounts/" + alice + "/balance");
-        String late = journal(Ids.next("txn"), -100, 100).replace("clock_timestamp()", "now() - interval '1 minute'");
+        String reported = api.read("/v1/accounts/" + alice + "/balance").text("asOf");
+        String late = journal(Ids.next("txn"), -100, 100).replace("clock_timestamp()", "'" + reported + "'");
         assertThatThrownBy(() -> inTransaction("app", late)).hasMessageContaining("closed until after");
+    }
+
+    @Test
+    void refusesATimeInTheFuture() {
+        for (String time : new String[] {"'infinity'", "now() + interval '1 day'"}) {
+            String future = journal(Ids.next("txn"), -100, 100).replace("clock_timestamp()", time);
+            assertThatThrownBy(() -> inTransaction("app", future)).hasMessageContaining("is in the future");
+        }
+    }
+
+    @Test
+    void refusesAReversalOfAReversal() throws SQLException {
+        String original = Ids.next("txn");
+        inTransaction("app", journal(original, -100, 100));
+        String reversal = Ids.next("txn");
+        inTransaction("app", reversal(reversal, original), entry(reversal, alice, 100), entry(reversal, bob, -100));
+        String again = Ids.next("txn");
+        assertThatThrownBy(() -> inTransaction(
+                        "app", reversal(again, reversal), entry(again, alice, -100), entry(again, bob, 100)))
+                .hasMessageContaining("does not mirror");
     }
 
     @ParameterizedTest
@@ -171,6 +190,11 @@ class LedgerSchemaTest {
     private static String transaction(String id) {
         return "insert into ledger_transaction (id, kind, currency, posted_at) values ('" + id
                 + "', 'TRANSFER', 'EUR', clock_timestamp())";
+    }
+
+    private static String reversal(String id, String original) {
+        return "insert into ledger_transaction (id, kind, currency, reverses, posted_at) values ('" + id
+                + "', 'REVERSAL', 'EUR', '" + original + "', clock_timestamp())";
     }
 
     private static String entry(String transaction, String account, long amount) {

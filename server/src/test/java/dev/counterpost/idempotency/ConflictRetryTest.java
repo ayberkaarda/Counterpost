@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.counterpost.web.SqlStates;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 
 class ConflictRetryTest {
 
-    private final ConflictRetry retry = new ConflictRetry();
+    private final ConflictRetry retry = new ConflictRetry(new SimpleMeterRegistry());
     private final AtomicInteger calls = new AtomicInteger();
 
     @ParameterizedTest

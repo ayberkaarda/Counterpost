@@ -4,11 +4,14 @@ import static dev.counterpost.Api.cash;
 import static dev.counterpost.Api.expect;
 import static dev.counterpost.Api.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.counterpost.Api;
 import dev.counterpost.Api.Response;
+import dev.counterpost.Infrastructure;
 import dev.counterpost.IntegrationTest;
 import dev.counterpost.Parallel;
+import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @IntegrationTest
@@ -123,12 +127,28 @@ class IdempotencyTest {
     }
 
     @Test
-    void recordsAreForgottenAfterTheRetentionPeriod() {
+    void theServiceCannotDropAFreshRecordOrChangeAResponse() {
         String account = api.account("EUR", 0);
         expect(201, api.send(key, "/v1/deposits", cash(account, 1, "EUR")));
-        jdbc.sql("update idempotency_record set created_at = created_at - interval '31 days' where key = :key")
-                .param("key", key)
-                .update();
+        for (String sql : List.of(
+                "delete from idempotency_record where key = :key",
+                "update idempotency_record set body = 'forged' where key = :key")) {
+            assertThatThrownBy(() -> jdbc.sql(sql).param("key", key).update())
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
+
+    @Test
+    void recordsAreForgottenAfterTheRetentionPeriod() throws Exception {
+        String account = api.account("EUR", 0);
+        expect(201, api.send(key, "/v1/deposits", cash(account, 1, "EUR")));
+        try (var owner = DriverManager.getConnection(
+                        Infrastructure.database().getJdbcUrl(), "counterpost_owner", "owner");
+                var age = owner.prepareStatement(
+                        "update idempotency_record set created_at = created_at - interval '31 days' where key = ?")) {
+            age.setString(1, key);
+            age.executeUpdate();
+        }
         assertThat(store.deleteOlderThan(Duration.ofDays(30))).isEqualTo(1);
         assertThat(expect(201, api.send(key, "/v1/deposits", cash(account, 1, "EUR")))
                         .replayed())

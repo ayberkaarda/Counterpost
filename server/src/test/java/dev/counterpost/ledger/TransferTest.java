@@ -11,6 +11,7 @@ import dev.counterpost.Infrastructure;
 import dev.counterpost.IntegrationTest;
 import dev.counterpost.LedgerInvariants;
 import dev.counterpost.Parallel;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +32,9 @@ class TransferTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MeterRegistry metrics;
 
     @Test
     void movesMoneyBetweenCustomers() {
@@ -67,11 +71,14 @@ class TransferTest {
             List<String> pair = new ArrayList<>(accounts);
             Collections.shuffle(pair, random);
             Map<String, Object> body = transfer(pair.get(0), pair.get(1), 1 + random.nextInt(90_00), "EUR");
-            transfers.add(() -> api.send("/v1/transfers", body));
+            transfers.add(() -> api.sendUntilAnswered("/v1/transfers", body));
         }
 
+        double conflicts = conflicts();
         List<Response> responses = Parallel.run(transfers);
 
+        // Retries would hide a wrong lock order, so there must not have been any.
+        assertThat(conflicts()).as("deadlocks").isEqualTo(conflicts);
         assertThat(responses).extracting(Response::status).containsOnly(201, 422);
         assertThat(responses)
                 .filteredOn(response -> response.status() == 422)
@@ -154,6 +161,10 @@ class TransferTest {
         assertThat(expect(201, api.send("lock-timeout", "/v1/transfers", body)).replayed())
                 .isFalse();
         assertThat(api.available(alice)).isEqualTo(90_00);
+    }
+
+    private double conflicts() {
+        return metrics.get("counterpost.transaction.conflicts").counter().count();
     }
 
     private String refusal(Map<String, Object> body) {

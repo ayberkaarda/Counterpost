@@ -24,3 +24,6 @@ Thumbs.db
 .env
 .env.*
 *.log
+
+# Test runs
+.jqwik-database

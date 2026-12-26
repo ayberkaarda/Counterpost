@@ -206,9 +206,14 @@ class CashTest {
                     """.formatted(id, rich, Long.MAX_VALUE - 10));
             connection.commit();
         }
-        assertThat(expect(422, api.send("/v1/deposits", cash(other, 100, "CHF")))
-                        .text("code"))
-                .isEqualTo("balance_limit_exceeded");
+        Response refused = expect(422, api.send("chf-limit", "/v1/deposits", cash(other, 100, "CHF")));
+        assertThat(refused.text("code")).isEqualTo("balance_limit_exceeded");
         assertThat(api.available(other)).isZero();
+
+        // The refusal is the answer to this key, even when there is room again.
+        expect(201, api.send("/v1/withdrawals", cash(rich, 1_000, "CHF")));
+        assertThat(expect(422, api.send("chf-limit", "/v1/deposits", cash(other, 100, "CHF")))
+                        .replayed())
+                .isTrue();
     }
 }

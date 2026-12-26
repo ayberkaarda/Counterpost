@@ -60,6 +60,16 @@ public class Api {
         return key == null ? request : request.header("Idempotency-Key", key);
     }
 
+    /** Repeats a request with the same key as long as the service is busy, as a client should. */
+    public Response sendUntilAnswered(String path, Object body) {
+        String key = UUID.randomUUID().toString();
+        Response response = send(key, path, body);
+        for (int attempt = 1; response.status() == 503 && attempt < 10; attempt++) {
+            response = send(key, path, body);
+        }
+        return response;
+    }
+
     public Response read(String path, Object... variables) {
         return response(mvc.perform(get(path, variables)));
     }
