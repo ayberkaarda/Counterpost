@@ -5,6 +5,7 @@ import dev.counterpost.domain.Journal;
 import dev.counterpost.web.ApiException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -26,18 +27,29 @@ public class Ledger {
 
     /**
      * Writes a journal. The caller must hold the locks of all its accounts, because the posting time is taken here and
-     * must not be earlier than any entry those accounts already have.
+     * must be later than anything those accounts have already recorded or reported.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public PostedTransaction post(Journal journal, String reference) {
+        return post(journal, reference, null);
+    }
+
+    /** Writes the journal of a reversal and links it to the transaction that it corrects. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PostedTransaction postReversal(Journal journal, String reference, String reverses) {
+        return post(journal, reference, reverses);
+    }
+
+    private PostedTransaction post(Journal journal, String reference, String reverses) {
         String id = Ids.next("txn");
         String currency = journal.lines().getFirst().amount().currency().getCurrencyCode();
         String[] accounts =
                 journal.lines().stream().map(line -> line.account().value()).toArray(String[]::new);
 
         Instant postedAt = jdbc.sql("""
-                        insert into ledger_transaction (id, kind, currency, reference, posted_at)
-                        select :id, :kind, :currency, :reference, greatest(clock_timestamp(), max(last_posted_at))
+                        insert into ledger_transaction (id, kind, currency, reference, reverses, posted_at)
+                        select :id, :kind, :currency, :reference, :reverses,
+                               greatest(clock_timestamp(), max(closed_until) + interval '1 microsecond')
                           from account where id = any (:accounts)
                         returning posted_at
                         """)
@@ -45,6 +57,7 @@ public class Ledger {
                 .param("kind", journal.kind().name())
                 .param("currency", currency)
                 .param("reference", reference)
+                .param("reverses", reverses, Types.VARCHAR)
                 .param("accounts", accounts)
                 .query((rs, row) -> instant(rs, "posted_at"))
                 .single();
@@ -62,27 +75,38 @@ public class Ledger {
                         .query((rs, row) -> entry(rs))
                         .single())
                 .toList();
-        return new PostedTransaction(id, journal.kind(), currency, reference, postedAt, entries);
+        return new PostedTransaction(id, journal.kind(), currency, reference, reverses, null, postedAt, entries);
     }
 
     @Transactional(readOnly = true)
     public PostedTransaction get(String id) {
-        List<PostedTransaction.Entry> entries = jdbc.sql(
-                        "select id, account_id, amount, balance_after from ledger_entry where transaction_id = :id order by id")
-                .param("id", id)
-                .query((rs, row) -> entry(rs))
-                .list();
-        return jdbc.sql("select id, kind, currency, reference, posted_at from ledger_transaction where id = :id")
+        // The header first: once it is visible, its entries are as well.
+        return jdbc.sql("""
+                        select t.id, t.kind, t.currency, t.reference, t.reverses, r.id as reversed_by, t.posted_at
+                          from ledger_transaction t left join ledger_transaction r on r.reverses = t.id
+                         where t.id = :id
+                        """)
                 .param("id", id)
                 .query((rs, row) -> new PostedTransaction(
                         rs.getString("id"),
                         Journal.Kind.valueOf(rs.getString("kind")),
                         rs.getString("currency"),
                         rs.getString("reference"),
+                        rs.getString("reverses"),
+                        rs.getString("reversed_by"),
                         instant(rs, "posted_at"),
-                        entries))
+                        List.of()))
                 .optional()
+                .map(header -> header.withEntries(entries(id)))
                 .orElseThrow(() -> ApiException.notFound("transaction", id));
+    }
+
+    private List<PostedTransaction.Entry> entries(String transactionId) {
+        return jdbc.sql(
+                        "select id, account_id, amount, balance_after from ledger_entry where transaction_id = :id order by id")
+                .param("id", transactionId)
+                .query((rs, row) -> entry(rs))
+                .list();
     }
 
     /** Entries of an account, newest first, with a sequence number below {@code before}. */
@@ -111,8 +135,8 @@ public class Ledger {
     }
 
     /**
-     * The posted balance at {@code asOf}. The caller must hold at least a shared lock on the account, taken at a time
-     * not before {@code asOf}. Then no writer can still add an entry at or before it, and the answer is final.
+     * The posted balance at {@code asOf}. The caller must have closed the account until then, so that the answer is
+     * final.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long postedAt(AccountId account, Instant asOf) {

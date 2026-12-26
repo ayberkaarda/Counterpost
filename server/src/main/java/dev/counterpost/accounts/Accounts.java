@@ -8,12 +8,15 @@ import dev.counterpost.domain.Rejection;
 import dev.counterpost.web.ApiException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -132,24 +135,21 @@ public class Accounts {
         return locked;
     }
 
-    /** A lock that keeps writers out while others may still read, with the database time at which it was held. */
-    public record SharedLock(String currency, Instant lockedAt) {}
-
-    /** Waits for writers that are at work on the account and keeps new ones out until the end of the transaction. */
+    /**
+     * Makes the balance at {@code until} final: waits for writers at work on the account and refuses later entries at or
+     * before that time.
+     *
+     * @param until the time, or null for now
+     * @return the time, or empty if it is in the future
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public SharedLock lockShared(AccountId id) {
-        String currency = jdbc.sql("select currency from account where id = :id for share")
+    public Optional<Instant> closeUntil(AccountId id, Instant until) {
+        return jdbc.sql("select close_account_until(:id, :until) as until")
                 .param("id", id.value())
-                .query(String.class)
-                .optional()
-                .orElseThrow(() -> ApiException.notFound("account", id));
-        // A separate statement, so that the time is read after the lock was granted. An entry can carry the time of a
-        // later entry of another account, so the account's own last entry counts as well.
-        Instant now = jdbc.sql("select greatest(clock_timestamp(), last_posted_at) as now from account where id = :id")
-                .param("id", id.value())
-                .query((rs, row) -> rs.getObject("now", OffsetDateTime.class).toInstant())
+                .param("until", until == null ? null : until.atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
+                .query((rs, row) -> Optional.ofNullable(rs.getObject("until", OffsetDateTime.class))
+                        .map(OffsetDateTime::toInstant))
                 .single();
-        return new SharedLock(currency, now);
     }
 
     @Transactional(readOnly = true)
