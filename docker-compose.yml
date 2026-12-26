@@ -20,22 +20,33 @@ services:
       timeout: 3s
       retries: 30
 
-  server:
+  # Applies the migrations and exits. Only this container knows the password of the schema owner.
+  migrate:
+    image: counterpost-server
     build:
       context: .
       dockerfile: server/Dockerfile
+    command: ["migrate"]
+    environment:
+      COUNTERPOST_DB_URL: jdbc:postgresql://postgres:5432/counterpost
+      COUNTERPOST_DB_OWNER: counterpost_owner
+      COUNTERPOST_DB_OWNER_PASSWORD: ${COUNTERPOST_DB_OWNER_PASSWORD:-owner-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  server:
+    image: counterpost-server
     restart: unless-stopped
     environment:
       COUNTERPOST_DB_URL: jdbc:postgresql://postgres:5432/counterpost
       COUNTERPOST_DB_USER: counterpost_app
       COUNTERPOST_DB_PASSWORD: ${COUNTERPOST_DB_APP_PASSWORD:-app-change-me}
-      COUNTERPOST_DB_OWNER: counterpost_owner
-      COUNTERPOST_DB_OWNER_PASSWORD: ${COUNTERPOST_DB_OWNER_PASSWORD:-owner-change-me}
     ports:
       - "127.0.0.1:${COUNTERPOST_PORT:-8080}:8080"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
       interval: 5s

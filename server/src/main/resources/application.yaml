@@ -11,13 +11,8 @@ spring:
     hikari:
       maximum-pool-size: ${COUNTERPOST_DB_POOL_SIZE:20}
       # A lock that is not granted in time fails the request instead of piling up connections.
-      connection-init-sql: set lock_timeout = '5s'
-  flyway:
-    # Migrations need the schema owner. The service itself runs as counterpost_app.
-    user: ${COUNTERPOST_DB_OWNER:counterpost_owner}
-    password: ${COUNTERPOST_DB_OWNER_PASSWORD:}
-    placeholders:
-      app_role: counterpost_app
+      connection-init-sql: set lock_timeout = '${COUNTERPOST_DB_LOCK_TIMEOUT:5s}'
+      connection-timeout: 10000
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -32,6 +27,10 @@ spring:
   servlet:
     multipart:
       enabled: false
+
+counterpost:
+  idempotency:
+    retention: 30d
 
 server:
   port: 8080
