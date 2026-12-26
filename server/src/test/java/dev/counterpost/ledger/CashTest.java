@@ -1,0 +1,150 @@
+package dev.counterpost.ledger;
+
+import static dev.counterpost.Api.cash;
+import static dev.counterpost.Api.expect;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.counterpost.Api;
+import dev.counterpost.Api.Response;
+import dev.counterpost.IntegrationTest;
+import dev.counterpost.LedgerInvariants;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+
+@IntegrationTest
+class CashTest {
+
+    @Autowired
+    Api api;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Test
+    void depositCreditsTheCustomerAndDebitsSettlement() {
+        String account = api.account("EUR", 0);
+        Response deposit = expect(201, api.send("/v1/deposits", cash(account, 250_00, "EUR")));
+
+        assertThat(deposit.text("id")).matches("txn_[0-9A-Z]{16}");
+        assertThat(deposit.raw().getResponse().getHeader("Location"))
+                .isEqualTo("/v1/transactions/" + deposit.text("id"));
+        assertThat(deposit.body().path("entries"))
+                .extracting(e ->
+                        e.path("accountId").asString() + " " + e.path("amount").asLong())
+                .containsExactly("SYS-SETTLE-EUR -25000", account + " 25000");
+        assertThat(api.read("/v1/transactions/" + deposit.text("id")).body()).isEqualTo(deposit.body());
+        assertThat(api.read("/v1/accounts/" + account).number("available")).isEqualTo(250_00);
+        LedgerInvariants.check(jdbc);
+    }
+
+    @Test
+    void withdrawalStopsAtTheAvailableBalance() {
+        String account = api.account("EUR", 100_00);
+        Response refused = expect(422, api.send("/v1/withdrawals", cash(account, 100_01, "EUR")));
+        assertThat(refused.text("code")).isEqualTo("insufficient_funds");
+        assertThat(refused.raw().getResponse().getContentType()).startsWith("application/problem+json");
+
+        expect(201, api.send("/v1/withdrawals", cash(account, 100_00, "EUR")));
+        assertThat(api.read("/v1/accounts/" + account).number("available")).isZero();
+        LedgerInvariants.check(jdbc);
+    }
+
+    @Test
+    void refusesAnotherCurrencySystemAccountsAndUnknownAccounts() {
+        String account = api.account("EUR", 100_00);
+        assertThat(expect(422, api.send("/v1/deposits", cash(account, 1, "USD")))
+                        .text("code"))
+                .isEqualTo("currency_mismatch");
+        assertThat(expect(422, api.send("/v1/deposits", cash("SYS-SETTLE-EUR", 1, "EUR")))
+                        .text("code"))
+                .isEqualTo("system_account");
+        assertThat(expect(404, api.send("/v1/deposits", cash("NOBODY", 1, "EUR")))
+                        .text("code"))
+                .isEqualTo("not_found");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "'{\"accountId\":\"A-1\",\"amount\":10.5,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":\"10\",\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":0,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":-5,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":1000000000000001,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":99999999999999999999,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"ZZZ\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"eur\"}'",
+                "'{\"accountId\":\"a b\",\"amount\":5,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"EUR\",\"extra\":1}'",
+                "'{'"
+            })
+    void refusesInvalidRequests(String body) {
+        Response response = expect(400, api.send("/v1/deposits", body));
+        assertThat(response.text("code")).isNotEmpty();
+        assertThat(response.raw().getResponse().getContentType()).startsWith("application/problem+json");
+    }
+
+    @Test
+    void statementPagesThroughEveryEntryOnceNewestFirst() {
+        String account = api.account("EUR", 0);
+        for (int amount = 1; amount <= 7; amount++) {
+            expect(201, api.send("/v1/deposits", cash(account, amount, "EUR")));
+        }
+        List<Long> amounts = new ArrayList<>();
+        String cursor = "";
+        do {
+            JsonNode page = expect(200, api.read("/v1/accounts/" + account + "/entries?limit=3" + cursor))
+                    .body();
+            page.path("items").forEach(item -> amounts.add(item.path("amount").asLong()));
+            // Entries that arrive while a client is paging do not shift the pages.
+            expect(201, api.send("/v1/deposits", cash(account, 100, "EUR")));
+            cursor = page.path("nextCursor").isNull()
+                    ? null
+                    : "&cursor=" + page.path("nextCursor").asString();
+        } while (cursor != null);
+        assertThat(amounts).containsExactly(7L, 6L, 5L, 4L, 3L, 2L, 1L);
+    }
+
+    @Test
+    void balanceAsOfAPastTimeIgnoresLaterEntries() {
+        String account = api.account("EUR", 100_00);
+        Instant before = Instant.parse(
+                expect(200, api.read("/v1/accounts/" + account + "/balance")).text("asOf"));
+        expect(201, api.send("/v1/withdrawals", cash(account, 30_00, "EUR")));
+
+        assertThat(api.read("/v1/accounts/" + account + "/balance?asOf={at}", before)
+                        .number("posted"))
+                .isEqualTo(100_00);
+        assertThat(api.read("/v1/accounts/" + account + "/balance").number("posted"))
+                .isEqualTo(70_00);
+        assertThat(api.read("/v1/accounts/" + account + "/balance?asOf=2020-01-01T00:00:00Z")
+                        .number("posted"))
+                .isZero();
+        assertThat(expect(400, api.read("/v1/accounts/" + account + "/balance?asOf=2999-01-01T00:00:00Z"))
+                        .text("code"))
+                .isEqualTo("as_of_in_future");
+    }
+
+    @Test
+    void accountIdsAreUniqueAndListedInOrder() {
+        String account = api.account("EUR", 0);
+        assertThat(expect(409, api.send("/v1/accounts", Map.of("id", account, "currency", "EUR", "name", "again")))
+                        .text("code"))
+                .isEqualTo("account_exists");
+        expect(400, api.send("/v1/accounts", Map.of("id", "SYS-MINE", "currency", "EUR", "name", "x")));
+        assertThat(expect(200, api.read("/v1/accounts?limit=200")).body().path("items"))
+                .extracting(item -> item.path("id").asString())
+                .contains(account)
+                .isSorted();
+    }
+}
