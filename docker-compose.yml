@@ -58,6 +58,8 @@ services:
       KC_HOSTNAME: http://localhost:${COUNTERPOST_AUTH_PORT:-8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
+      # Used in the realm file: where the console may send users back to.
+      CONSOLE_ORIGIN: http://localhost:${COUNTERPOST_WEB_PORT:-8090}
       JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
     ports:
       - "127.0.0.1:${COUNTERPOST_AUTH_PORT:-8180}:8080"
@@ -113,9 +115,29 @@ services:
       start_period: 40s
       retries: 20
 
-  # Sample data through the public API, only on request: docker compose run --rm seed
+  # The console on http://localhost:8090. It is also the front door to the API for the browser.
+  web:
+    build:
+      context: ./web
+    environment:
+      API: http://server:8080
+      AUTH_ORIGIN: http://localhost:${COUNTERPOST_AUTH_PORT:-8180}
+      SAMPLE_DATA: "true"
+    ports:
+      - "127.0.0.1:${COUNTERPOST_WEB_PORT:-8090}:8080"
+    depends_on:
+      server:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Fills an empty ledger with sample data through the public API, then exits. Harmless to run again.
   seed:
-    profiles: ["sample"]
     image: curlimages/curl:8.24.0
     entrypoint: ["sh", "/seed.sh"]
     environment:

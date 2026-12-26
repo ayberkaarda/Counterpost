@@ -24,10 +24,9 @@
 git clone https://github.com/ayberkaarda/Counterpost.git
 cd Counterpost
 docker compose up --build --wait
-docker compose run --rm seed   # örnek veri
 ```
 
-Compose ayrıca `operator`/`operator` ve `auditor`/`auditor` deneme kullanıcılarıyla Keycloak'u başlatır. `scripts/smoke.sh` çalışan sistemi dışarıdan sınar.
+Compose ayrıca `operator`/`operator` ve `auditor`/`auditor` deneme kullanıcılarıyla Keycloak'u başlatır ve örnek veri yükler. `scripts/smoke.sh` çalışan sistemi dışarıdan sınar.
 
 API http://localhost:8080 adresinde, belgeleri http://localhost:8080/docs adresinde açılır.
 
