@@ -53,6 +53,13 @@ public final class LedgerInvariants {
                                       where t.payment_id is not null group by t.payment_id) l on l.payment_id = p.id
                          where p.captured <> coalesce(l.captured, 0) or p.refunded <> coalesce(l.refunded, 0)
                         """)).as("payments that differ from the ledger").isZero();
+        assertThat(count(jdbc, """
+                        select count(*) from ledger_transaction t
+                         where (select count(*) from outbox_event o where o.xid = t.xid and o.type <> 'HoldReleased') <> 1
+                           and exists (select from idempotency_record r where r.xid = t.xid)
+                        """))
+                .as("transactions without exactly one event")
+                .isZero();
         assertThat(count(jdbc, "select count(*) from account where type = 'CUSTOMER' and posted - held < 0"))
                 .as("overdrawn accounts")
                 .isZero();

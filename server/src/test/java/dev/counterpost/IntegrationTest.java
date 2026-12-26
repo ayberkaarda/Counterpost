@@ -8,10 +8,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 
-/** Runs against the real application and a real PostgreSQL, connected as the restricted runtime role. */
+/**
+ * Runs against the real application and a real PostgreSQL, connected as the restricted runtime role. Events stay in the
+ * outbox.
+ */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = "counterpost.events.enabled=false")
 @AutoConfigureMockMvc
 @Import({Infrastructure.class, Api.class})
 public @interface IntegrationTest {}

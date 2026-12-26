@@ -24,7 +24,7 @@ public class Infrastructure {
     private static final PostgreSQLContainer POSTGRES = postgres();
 
     @SuppressWarnings("resource") // Stopped by Testcontainers when the JVM exits.
-    private static PostgreSQLContainer postgres() {
+    static PostgreSQLContainer postgres() {
         connectToDocker();
         PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE)
                 .withDatabaseName("counterpost")
