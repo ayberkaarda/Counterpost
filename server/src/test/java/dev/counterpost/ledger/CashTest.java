@@ -3,15 +3,20 @@ package dev.counterpost.ledger;
 import static dev.counterpost.Api.cash;
 import static dev.counterpost.Api.expect;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import dev.counterpost.Api;
 import dev.counterpost.Api.Response;
+import dev.counterpost.Infrastructure;
 import dev.counterpost.IntegrationTest;
 import dev.counterpost.LedgerInvariants;
+import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -86,6 +91,8 @@ class CashTest {
                 "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"eur\"}'",
                 "'{\"accountId\":\"a b\",\"amount\":5,\"currency\":\"EUR\"}'",
                 "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"EUR\",\"extra\":1}'",
+                "'{\"accountId\":\"A-1\",\"amount\":5,\"amount\":6,\"currency\":\"EUR\"}'",
+                "'{\"accountId\":\"A-1\",\"amount\":5,\"currency\":\"EUR\",\"reference\":\"a\\u0000b\"}'",
                 "'{'"
             })
     void refusesInvalidRequests(String body) {
@@ -146,5 +153,62 @@ class CashTest {
                 .extracting(item -> item.path("id").asString())
                 .contains(account)
                 .isSorted();
+    }
+
+    @Test
+    void refusesCursorsAndIdsThatCannotExist() {
+        expect(400, api.read("/v1/accounts?cursor={cursor}", "\u0000"));
+        expect(400, api.read("/v1/transactions/{id}", "\u0000"));
+        expect(404, api.read("/v1/transactions/txn_0000000000000000"));
+    }
+
+    /** A writer that is at work must be waited for, because it may still post before the requested time. */
+    @Test
+    void balanceAsOfNowWaitsForAnOpenTransaction() throws Exception {
+        String account = api.account("EUR", 100_00);
+        String id = Ids.next("txn");
+        try (var connection =
+                        DriverManager.getConnection(Infrastructure.database().getJdbcUrl(), "counterpost_app", "app");
+                var statement = connection.createStatement();
+                var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            connection.setAutoCommit(false);
+            statement.execute("""
+                    insert into ledger_transaction (id, kind, currency, posted_at)
+                    values ('%1$s', 'DEPOSIT', 'EUR', clock_timestamp() + interval '1 microsecond');
+                    insert into ledger_entry (transaction_id, account_id, currency, amount)
+                    values ('%1$s', '%2$s', 'EUR', 5), ('%1$s', 'SYS-SETTLE-EUR', 'EUR', -5)
+                    """.formatted(id, account));
+            Future<Response> balance = threads.submit(() -> api.read("/v1/accounts/" + account + "/balance"));
+            await().until(() -> jdbc.sql("select count(*) from pg_stat_activity where wait_event_type = 'Lock'")
+                            .query(Integer.class)
+                            .single()
+                    > 0);
+            assertThat(balance.isDone()).isFalse();
+            connection.commit();
+            assertThat(balance.get().number("posted")).isEqualTo(100_05);
+        }
+    }
+
+    @Test
+    void aBalanceBeyondTheStorableRangeIsRefused() throws Exception {
+        String rich = api.account("CHF", 0);
+        String other = api.account("CHF", 0);
+        String id = Ids.next("txn");
+        try (var connection =
+                        DriverManager.getConnection(Infrastructure.database().getJdbcUrl(), "counterpost_app", "app");
+                var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("""
+                    insert into ledger_transaction (id, kind, currency, posted_at)
+                    values ('%1$s', 'DEPOSIT', 'CHF', clock_timestamp());
+                    insert into ledger_entry (transaction_id, account_id, currency, amount)
+                    values ('%1$s', '%2$s', 'CHF', %3$d), ('%1$s', 'SYS-SETTLE-CHF', 'CHF', -%3$d)
+                    """.formatted(id, rich, Long.MAX_VALUE - 10));
+            connection.commit();
+        }
+        assertThat(expect(422, api.send("/v1/deposits", cash(other, 100, "CHF")))
+                        .text("code"))
+                .isEqualTo("balance_limit_exceeded");
+        assertThat(api.available(other)).isZero();
     }
 }
