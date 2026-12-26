@@ -1,0 +1,44 @@
+import { act, screen, waitFor } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
+import { expect, it } from 'vitest';
+import { button, open } from '../test/console';
+import { hold, page, service } from '../test/service';
+
+it('applies a typed account together with a new status and drops the old rows at once', async () => {
+  const asked: string[] = [];
+  service.use(
+    http.get('*/v1/payments', async ({ request }) => {
+      asked.push(new URL(request.url).search);
+      if (asked.length > 1) await delay('infinite');
+      return page([hold]);
+    }),
+  );
+  const user = open('/payments');
+  expect(await screen.findByRole('link', { name: hold.id })).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Account'), 'cust-0588');
+  await user.selectOptions(screen.getByLabelText('Status'), 'Voided');
+  await waitFor(() => {
+    expect(asked).toHaveLength(2);
+  });
+  expect(asked[1]).toContain('account=CUST-0588');
+  expect(asked[1]).toContain('status=VOIDED');
+  expect(screen.queryByRole('link', { name: hold.id })).not.toBeInTheDocument();
+});
+
+it('closes the dialog of one payment when the address changes to another', async () => {
+  service.use(
+    http.get('*/v1/payments/:id/timeline', ({ params }) =>
+      HttpResponse.json({ payment: { ...hold, id: params['id'] }, events: [] }),
+    ),
+  );
+  const user = open('/payments/pay_A');
+  await user.click(await button('Void'));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  act(() => {
+    window.history.replaceState(null, '', '/payments/pay_B');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(await screen.findByRole('heading', { name: 'pay_B' })).toBeInTheDocument();
+  expect(await button('Void')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});

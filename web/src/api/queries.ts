@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useConsole } from '../app/console';
 import { answer, type Schemas } from './client';
@@ -126,6 +126,7 @@ export function useTransaction(id: string | null) {
   });
 }
 
+/** What a list can be asked for. `account` is on either side of the payment. */
 export interface PaymentFilter {
   account?: string;
   status?: Payment['status'];
@@ -143,7 +144,6 @@ export function usePayments(filter: PaymentFilter) {
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    placeholderData: keepPreviousData,
   });
 }
 

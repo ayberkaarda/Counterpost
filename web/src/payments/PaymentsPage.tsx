@@ -1,4 +1,4 @@
-import { type SubmitEvent, useId } from 'react';
+import { type SubmitEvent, useEffect, useId, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { type Payment, type PaymentFilter, usePayments } from '../api/queries';
 import { useTitle } from '../app/console';
@@ -47,7 +47,6 @@ export function PaymentsPage() {
           </p>
         </div>
         <Filters
-          key={account}
           account={account}
           status={isStatus(status) ? status : ''}
           onChange={(next) => {
@@ -103,6 +102,11 @@ interface FiltersProps {
 /** The filter is part of the address, so a filtered list can be bookmarked and survives a reload. */
 function Filters({ account, status, onChange }: FiltersProps) {
   const id = useId();
+  const accountInput = useRef<HTMLInputElement>(null);
+  // The address can change without this form, for example with the back button.
+  useEffect(() => {
+    if (accountInput.current) accountInput.current.value = account;
+  }, [account]);
   const apply = (form: HTMLFormElement) => {
     const search: Record<string, string> = {};
     for (const [name, value] of new FormData(form)) {
@@ -121,6 +125,7 @@ function Filters({ account, status, onChange }: FiltersProps) {
     >
       <label htmlFor={`${id}-account`}>Account</label>
       <input
+        ref={accountInput}
         id={`${id}-account`}
         name="account"
         type="search"
@@ -141,12 +146,7 @@ function Filters({ account, status, onChange }: FiltersProps) {
         value={status}
         onChange={(event) => {
           const { form } = event.currentTarget;
-          if (form?.reportValidity()) {
-            onChange({
-              ...(account === '' ? {} : { account }),
-              ...(event.target.value === '' ? {} : { status: event.target.value }),
-            });
-          }
+          if (form?.reportValidity()) apply(form);
         }}
       >
         <option value="">Any</option>
