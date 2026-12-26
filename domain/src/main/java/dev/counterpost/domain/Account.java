@@ -22,6 +22,13 @@ public record Account(AccountId id, Type type, Currency currency, Balance balanc
         }
     }
 
+    /** Refuses system accounts: only the service itself moves money on those. */
+    public void requireCustomer() {
+        if (type == Type.SYSTEM) {
+            throw new Rejection(Rejection.Code.SYSTEM_ACCOUNT, "Account " + id + " belongs to the system.");
+        }
+    }
+
     public void requireCurrency(Currency expected) {
         if (!currency.equals(expected)) {
             throw new Rejection(

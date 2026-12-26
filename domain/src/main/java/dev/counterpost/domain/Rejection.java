@@ -11,7 +11,10 @@ public final class Rejection extends RuntimeException {
         INSUFFICIENT_FUNDS,
         CURRENCY_MISMATCH,
         SAME_ACCOUNT,
-        SYSTEM_ACCOUNT
+        SYSTEM_ACCOUNT,
+        NOT_REVERSIBLE,
+        ALREADY_REVERSED,
+        IDEMPOTENCY_KEY_REUSED
     }
 
     private final Code code;
