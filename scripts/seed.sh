@@ -30,6 +30,16 @@ case "$runs" in *'"id":"rec_'*)
   ;;
 esac
 
+# Never adds sample data to a ledger that somebody uses. The sample accounts themselves may be there from a run that failed.
+accounts=$(curl -sSf -H "Authorization: Bearer $TOKEN" "$API/v1/accounts?limit=200")
+others=$(printf '%s' "$accounts" | sed 's/{"id":/\n&/g' |
+  sed -n 's/^{"id":"\([^"]*\)".*"name":"\([^"]*\)".*/\1 \2/p' | grep -v '^SYS-' |
+  grep -vxE 'CUST-0291 Nora Lindqvist|CUST-0417 Tomas Vrba|CUST-0588 Ines Carvalho|CUST-2203 Fern Street Bakery|CUST-2310 Harbour Bikes|CUST-3102 Maya Whitfield|CUST-3377 Kenji Morita' || true)
+if [ -n "$others" ]; then
+  echo "The ledger is in use, no sample data added."
+  exit 0
+fi
+
 open CUST-0291 EUR "Nora Lindqvist"
 open CUST-0417 EUR "Tomas Vrba"
 open CUST-0588 EUR "Ines Carvalho"
