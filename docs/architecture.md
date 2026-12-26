@@ -62,6 +62,14 @@ All writers follow the same order, so two operations on the same accounts wait f
 
 `posted_at` is taken after the locks are held, so it never goes backwards within an account. A balance as of a time in the past is final. The query first closes the account up to that time: it waits for writers at work on the account and records the time on the account row. The database refuses entries at or before it, even if the clock goes back.
 
+## Reconciliation
+
+A settlement file is compared with the entries of the settlement accounts of one UTC day. Amounts are seen from outside: money that came in is positive. The comparison is a pure function in `domain`; its result is stored and nothing else changes. See [ADR-0009](adr/0009-reconciliation-reports-and-never-corrects.md).
+
+## Security
+
+Every call under `/v1` needs an access token with the scope for the kind of work, see [ADR-0010](adr/0010-access-tokens-and-scopes.md). The database is the second line: the role of the running service cannot change balances, entries or the schema.
+
 ## Main failure scenarios
 
 | Failure | Outcome |
