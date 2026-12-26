@@ -114,6 +114,9 @@ class OutboxPublisher {
         ProducerRecord<String, String> record = new ProducerRecord<>(properties.topic(), event.key(), event.payload());
         record.headers().add("event-id", event.id().getBytes(StandardCharsets.UTF_8));
         record.headers().add("event-type", event.type().getBytes(StandardCharsets.UTF_8));
+        if (event.traceparent() != null) {
+            record.headers().add("traceparent", event.traceparent().getBytes(StandardCharsets.UTF_8));
+        }
         return record;
     }
 }

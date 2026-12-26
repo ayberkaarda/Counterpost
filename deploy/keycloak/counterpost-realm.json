@@ -1,0 +1,206 @@
+{
+  "realm": "counterpost",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "roles": {
+    "realm": [
+      {
+        "name": "operator",
+        "description": "May read, move money and reconcile"
+      },
+      {
+        "name": "auditor",
+        "description": "May read"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "ledger:read",
+      "description": "Read accounts, payments and the ledger",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "ledger:write",
+      "description": "Move money",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "reconciliation:write",
+      "description": "Upload settlement files",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "counterpost-api",
+      "description": "Names the API as the audience of the token",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "counterpost-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "clientScope": "ledger:read",
+      "roles": [
+        "operator",
+        "auditor"
+      ]
+    },
+    {
+      "clientScope": "ledger:write",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "clientScope": "reconciliation:write",
+      "roles": [
+        "operator"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "console",
+      "name": "Web console",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:8080/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8080",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "defaultClientScopes": [
+        "counterpost-api",
+        "ledger:read",
+        "ledger:write",
+        "reconciliation:write"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "demo-service",
+      "name": "Seed, smoke and load scripts",
+      "secret": "demo-service-secret",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "counterpost-api",
+        "ledger:read",
+        "ledger:write",
+        "reconciliation:write"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a01",
+      "username": "operator",
+      "enabled": true,
+      "email": "operator@example.com",
+      "emailVerified": true,
+      "firstName": "Olive",
+      "lastName": "Operator",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "operator",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "operator"
+      ]
+    },
+    {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a02",
+      "username": "auditor",
+      "enabled": true,
+      "email": "auditor@example.com",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Auditor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "auditor",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "auditor"
+      ]
+    },
+    {
+      "id": "5b0c1d5e-4d0f-4c58-9a53-0f6c1c2f7a03",
+      "username": "service-account-demo-service",
+      "enabled": true,
+      "serviceAccountClientId": "demo-service",
+      "realmRoles": [
+        "operator"
+      ]
+    }
+  ]
+}

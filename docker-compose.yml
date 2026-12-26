@@ -46,6 +46,31 @@ services:
       timeout: 10s
       retries: 20
 
+  # Identity provider with demo users (operator/operator and auditor/auditor). Its data
+  # lives only in the container; the users have fixed IDs, because idempotency keys belong to them.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${COUNTERPOST_KEYCLOAK_ADMIN_PASSWORD:-admin-change-me}
+      # Browsers and the service see different addresses. Tokens always name the public one.
+      KC_HOSTNAME: http://localhost:${COUNTERPOST_AUTH_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+    ports:
+      - "127.0.0.1:${COUNTERPOST_AUTH_PORT:-8180}:8080"
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has neither curl nor wget.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 30
+
   # Applies the migrations and exits. Only this container knows the password of the schema owner.
   migrate:
     image: counterpost-server
@@ -69,17 +94,53 @@ services:
       COUNTERPOST_DB_USER: counterpost_app
       COUNTERPOST_DB_PASSWORD: ${COUNTERPOST_DB_APP_PASSWORD:-app-change-me}
       COUNTERPOST_KAFKA: kafka:9092
+      COUNTERPOST_AUTH_ISSUER: http://localhost:${COUNTERPOST_AUTH_PORT:-8180}/realms/counterpost
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/counterpost/protocol/openid-connect/certs
+      # Set to true together with `--profile observability`.
+      COUNTERPOST_TELEMETRY: ${COUNTERPOST_TELEMETRY:-false}
+      COUNTERPOST_OTLP: http://telemetry:4318
+      COUNTERPOST_DB_POOL_SIZE: ${COUNTERPOST_DB_POOL_SIZE:-20}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "127.0.0.1:${COUNTERPOST_PORT:-8080}:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness | grep -q UP"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness | grep -q UP"]
       interval: 5s
       timeout: 3s
       start_period: 40s
       retries: 20
+
+  # Sample data through the public API, only on request: docker compose run --rm seed
+  seed:
+    profiles: ["sample"]
+    image: curlimages/curl:8.24.0
+    entrypoint: ["sh", "/seed.sh"]
+    environment:
+      API: http://server:8080
+      AUTH: http://keycloak:8080
+    volumes:
+      - ./scripts/seed.sh:/seed.sh:ro
+    depends_on:
+      server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  # Grafana with stores for metrics and traces: docker compose --profile observability up
+  telemetry:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: ["observability"]
+    healthcheck:
+      # The image brings the check itself, but gives up early on a busy computer.
+      start_period: 180s
+    ports:
+      - "127.0.0.1:${COUNTERPOST_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./deploy/grafana/counterpost.json:/otel-lgtm/grafana/conf/provisioning/dashboards/counterpost.json:ro
+      - ./deploy/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/counterpost.yaml:ro
 
 volumes:
   pgdata:

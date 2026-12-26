@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.counterpost.LedgerInvariants;
 import dev.counterpost.TestDatabase;
+import dev.counterpost.Tokens;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -228,6 +229,7 @@ class CrashTest {
     private int post(String path, String key, String body) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + Tokens.full())
                 .header("Idempotency-Key", key)
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body))
@@ -246,6 +248,7 @@ class CrashTest {
                 System.getProperty("counterpost.jar"),
                 "--server.address=127.0.0.1",
                 "--server.port=" + port,
+                "--management.server.port=" + port,
                 "--counterpost.events.topic=" + topic));
         command.addAll(List.of(arguments));
         Path log = Files.createDirectories(Path.of("build", "crash-test")).resolve(port + ".log");
@@ -254,6 +257,7 @@ class CrashTest {
         builder.environment().put("COUNTERPOST_DB_URL", postgres.getJdbcUrl());
         builder.environment().put("COUNTERPOST_DB_USER", "counterpost_app");
         builder.environment().put("COUNTERPOST_DB_PASSWORD", "app");
+        builder.environment().put("COUNTERPOST_AUTH_ISSUER", Tokens.ISSUER);
         builder.environment().put("COUNTERPOST_KAFKA", Broker.address());
         service = builder.start();
         await().atMost(Duration.ofSeconds(60)).ignoreExceptions().until(() -> {

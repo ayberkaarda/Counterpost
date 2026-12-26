@@ -28,6 +28,10 @@ public @interface ValidCurrency {
                 .map(Currency::getCurrencyCode)
                 .collect(Collectors.toUnmodifiableSet());
 
+        public static boolean isKnown(String code) {
+            return CODES.contains(code);
+        }
+
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             return value == null || CODES.contains(value);

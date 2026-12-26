@@ -2,13 +2,12 @@ package dev.counterpost.idempotency;
 
 import dev.counterpost.domain.Rejection;
 import dev.counterpost.web.ApiException;
+import dev.counterpost.web.Hashes;
 import dev.counterpost.web.Problems;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -39,9 +38,17 @@ public class IdempotentRequests {
     private final JsonMapper json;
     private final TransactionTemplate transaction;
     private final TransactionTemplate savepoint;
+    private final Counter replays;
 
     IdempotentRequests(
-            IdempotencyStore store, ConflictRetry retry, JsonMapper json, PlatformTransactionManager transactions) {
+            IdempotencyStore store,
+            ConflictRetry retry,
+            JsonMapper json,
+            PlatformTransactionManager transactions,
+            MeterRegistry metrics) {
+        this.replays = Counter.builder("counterpost.idempotency.replays")
+                .description("Requests that were answered with a stored response")
+                .register(metrics);
         this.store = store;
         this.retry = retry;
         this.json = json;
@@ -59,8 +66,12 @@ public class IdempotentRequests {
     public <T> ResponseEntity<T> create(
             HttpServletRequest request, String key, Object body, Supplier<T> operation, Function<T, String> location) {
         IdempotencyKey id = IdempotencyKey.of(request, key);
-        String hash = sha256(id.operation() + "\n" + json.writeValueAsString(body));
-        return respond(retry.run(() -> transaction.execute(status -> run(id, hash, operation, location))));
+        String hash = Hashes.sha256(id.operation() + "\n" + json.writeValueAsString(body));
+        Reply reply = retry.run(() -> transaction.execute(status -> run(id, hash, operation, location)));
+        if (reply.replayed()) {
+            replays.increment();
+        }
+        return respond(reply);
     }
 
     private <T> Reply run(IdempotencyKey key, String hash, Supplier<T> operation, Function<T, String> location) {
@@ -110,14 +121,5 @@ public class IdempotentRequests {
             response.header(REPLAYED, "true");
         }
         return (ResponseEntity<T>) response.body(reply.body());
-    }
-
-    private static String sha256(String text) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

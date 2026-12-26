@@ -7,6 +7,7 @@ import dev.counterpost.domain.Rejection;
 import dev.counterpost.web.ApiException;
 import dev.counterpost.web.Ids;
 import dev.counterpost.web.SqlStates;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -18,6 +19,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Writes journals to the append-only ledger and reads them back. */
 @Repository
@@ -25,17 +28,21 @@ public class Ledger {
 
     private final JdbcClient jdbc;
     private final Accounts accounts;
+    private final MeterRegistry metrics;
 
-    Ledger(JdbcClient jdbc, Accounts accounts) {
+    Ledger(JdbcClient jdbc, Accounts accounts, MeterRegistry metrics) {
         this.jdbc = jdbc;
         this.accounts = accounts;
+        this.metrics = metrics;
     }
 
     /** Writes a journal. The caller must hold the locks of all its accounts. */
     @Transactional(propagation = Propagation.MANDATORY)
     public PostedTransaction post(Posting posting) {
         try {
-            return insert(posting);
+            PostedTransaction posted = insert(posting);
+            count(posting.journal().kind());
+            return posted;
         } catch (DataAccessException e) {
             if (SqlStates.NUMERIC_OVERFLOW.equals(SqlStates.of(e))) {
                 throw new Rejection(
@@ -43,6 +50,17 @@ public class Ledger {
             }
             throw e;
         }
+    }
+
+    /** Counts committed transactions only. */
+    private void count(Journal.Kind kind) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                metrics.counter("counterpost.ledger.transactions", "kind", kind.name())
+                        .increment();
+            }
+        });
     }
 
     private PostedTransaction insert(Posting posting) {

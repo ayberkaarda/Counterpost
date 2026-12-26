@@ -24,18 +24,21 @@
 git clone https://github.com/ayberkaarda/Counterpost.git
 cd Counterpost
 docker compose up --build --wait
-scripts/smoke.sh
+docker compose run --rm seed   # örnek veri
 ```
+
+Compose ayrıca `operator`/`operator` ve `auditor`/`auditor` deneme kullanıcılarıyla Keycloak'u başlatır. `scripts/smoke.sh` çalışan sistemi dışarıdan sınar.
 
 API http://localhost:8080 adresinde, belgeleri http://localhost:8080/docs adresinde açılır.
 
 ```sh
 # Tutarlar en küçük birimde tam sayıdır: 25000, 250,00 EUR demektir
-curl -X POST localhost:8080/v1/accounts -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"id":"CUST-0417","currency":"EUR","name":"Örnek müşteri"}'
-curl -X POST localhost:8080/v1/deposits -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"accountId":"CUST-0417","amount":25000,"currency":"EUR"}'
-curl localhost:8080/v1/accounts/CUST-0417/entries
+TOKEN=$(scripts/token.sh)
+curl -X POST localhost:8080/v1/accounts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"id":"CUST-0001","currency":"EUR","name":"Örnek müşteri"}'
+curl -X POST localhost:8080/v1/deposits -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"accountId":"CUST-0001","amount":25000,"currency":"EUR"}'
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/v1/accounts/CUST-0001/entries
 ```
 
 ## Testleri çalıştırma
@@ -54,7 +57,7 @@ Entegrasyon testleri PostgreSQL'i Testcontainers ile başlatır, bu yüzden Dock
 | 2 | Transferler, ters kayıtlar, idempotency, eşzamanlılık denetimi | Tamam |
 | 3 | Blokeler, tahsilat, iptal, süre dolması, iadeler | Tamam |
 | 4 | Outbox, Kafka olayları, idempotent tüketici | Tamam |
-| 5 | Mutabakat, güvenlik, gözlemlenebilirlik, yük testleri | Planlandı |
+| 5 | Mutabakat, güvenlik, gözlemlenebilirlik, yük testleri | Tamam |
 | 6 | Web konsolu | Planlandı |
 
 ## Belgeler
@@ -63,6 +66,8 @@ Entegrasyon testleri PostgreSQL'i Testcontainers ile başlatır, bu yüzden Dock
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Modüller, işaret kuralı, bakiyeler, veritabanı kuralları, eşzamanlılık, hata senaryoları |
 | [docs/events.md](docs/events.md) | Olaylar, sıraları ve teslim güvencesi |
+| [docs/operations.md](docs/operations.md) | Portlar, ayarlar, metrikler ve sorun çıktığında yapılacaklar |
+| [docs/benchmarks.md](docs/benchmarks.md) | Yük testleri: yöntem, sayılar ve onları sınırlayan etkenler |
 | [docs/adr/](docs/adr/) | Karar kayıtları |
 
 ## Lisans

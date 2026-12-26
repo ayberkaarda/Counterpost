@@ -1,5 +1,7 @@
 package dev.counterpost.payments;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -19,8 +21,12 @@ class HoldExpiry {
 
     private final PaymentStore store;
     private final PaymentService payments;
+    private final Counter expired;
 
-    HoldExpiry(PaymentStore store, PaymentService payments) {
+    HoldExpiry(PaymentStore store, PaymentService payments, MeterRegistry metrics) {
+        this.expired = Counter.builder("counterpost.payments.expired")
+                .description("Holds that were released because they expired")
+                .register(metrics);
         this.store = store;
         this.payments = payments;
     }
@@ -32,6 +38,7 @@ class HoldExpiry {
             try {
                 if (payments.expire(id)) {
                     released++;
+                    expired.increment();
                 }
             } catch (DataAccessException e) {
                 log.warn("Could not release the hold of {} yet: {}", id, e.getMessage());
