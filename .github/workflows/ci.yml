@@ -78,7 +78,14 @@ jobs:
         run: scripts/smoke.sh
       - name: Sample data is loaded once
         run: |
+          ledger() {
+            docker compose exec -T postgres psql -U postgres -At counterpost -c "select
+              (select count(*) from ledger_entry), (select count(*) from payment), (select count(*) from reconciliation),
+              (select string_agg(id || '=' || posted, ' ' order by id) from account)"
+          }
+          before=$(ledger)
           docker compose run --rm seed | grep "already there"
+          test "$before" = "$(ledger)"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
