@@ -14,7 +14,9 @@ public record Journal(Kind kind, List<Line> lines) {
 
     public enum Kind {
         DEPOSIT,
-        WITHDRAWAL
+        WITHDRAWAL,
+        TRANSFER,
+        REVERSAL
     }
 
     /** One entry: {@code amount} is added to the posted balance of {@code account}. */
@@ -55,6 +57,26 @@ public record Journal(Kind kind, List<Line> lines) {
     /** Money leaves: the customer is debited, the settlement account is credited. */
     public static Journal withdrawal(AccountId customer, AccountId settlement, Money amount) {
         return move(Kind.WITHDRAWAL, customer, settlement, amount);
+    }
+
+    public static Journal transfer(AccountId from, AccountId to, Money amount) {
+        if (from.equals(to)) {
+            throw new Rejection(
+                    Rejection.Code.SAME_ACCOUNT, "The money would not move: both accounts are " + from + ".");
+        }
+        return move(Kind.TRANSFER, from, to, amount);
+    }
+
+    /** The same accounts with the opposite amounts. */
+    public Journal reversal() {
+        if (kind == Kind.REVERSAL) {
+            throw new Rejection(Rejection.Code.NOT_REVERSIBLE, "A reversal cannot be reversed.");
+        }
+        return new Journal(
+                Kind.REVERSAL,
+                lines.stream()
+                        .map(line -> new Line(line.account(), line.amount().negated()))
+                        .toList());
     }
 
     private static Journal move(Kind kind, AccountId from, AccountId to, Money amount) {

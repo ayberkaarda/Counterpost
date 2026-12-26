@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.dao.QueryTimeoutException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -33,37 +33,40 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     ProblemDetail rejected(Rejection e) {
-        return problem(
-                HttpStatus.UNPROCESSABLE_CONTENT, e.code().name().toLowerCase(Locale.ROOT), "Rejected", e.getMessage());
+        return Problems.of(e);
     }
 
     @ExceptionHandler
     ResponseEntity<ProblemDetail> refused(ApiException e) {
-        return ResponseEntity.status(e.status())
-                .body(problem(e.status(), e.code(), e.status().getReasonPhrase(), e.getMessage()));
+        return ResponseEntity.status(e.status()).body(Problems.of(e));
     }
 
     /** Too many writers on the same rows, or no free connection. The request changed nothing and can be repeated. */
-    @ExceptionHandler({
-        CannotAcquireLockException.class,
-        QueryTimeoutException.class,
-        CannotCreateTransactionException.class
-    })
+    @ExceptionHandler({PessimisticLockingFailureException.class, CannotCreateTransactionException.class})
     ResponseEntity<ProblemDetail> busy(RuntimeException e) {
         log.warn("Request gave up waiting for the database: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "1")
-                .body(problem(
+                .body(Problems.problem(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "busy",
                         "Busy",
                         "The accounts are busy. Nothing was changed, try again."));
     }
 
+    /** A lock timeout has no exception type of its own in Spring. */
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> database(DataAccessException e) {
+        if (SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(e))) {
+            return busy(e);
+        }
+        return ResponseEntity.internalServerError().body(unexpected(e));
+    }
+
     @ExceptionHandler
     ProblemDetail unexpected(Exception e) {
         log.error("Unexpected error", e);
-        return problem(
+        return Problems.problem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "internal_error",
                 "Internal error",
@@ -96,7 +99,7 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
         List<Violation> sorted = violations
                 .sorted(java.util.Comparator.comparing(Violation::field))
                 .toList();
-        ProblemDetail problem = problem(
+        ProblemDetail problem = Problems.problem(
                 HttpStatus.BAD_REQUEST, "invalid_request", "Invalid request", "The request has invalid values.");
         problem.setProperty("violations", sorted);
         return new ResponseEntity<>(problem, headers, HttpStatus.BAD_REQUEST);
@@ -115,12 +118,5 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
             }
         }
         return new ResponseEntity<>(body, headers, status);
-    }
-
-    static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(title);
-        problem.setProperty("code", code);
-        return problem;
     }
 }

@@ -4,12 +4,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,15 +35,39 @@ public class Api {
             return body.path(field).asString("");
         }
 
+        public boolean replayed() {
+            return "true".equals(raw.getResponse().getHeader("Idempotency-Replayed"));
+        }
+
         public long number(String field) {
             return body.required(field).asLong();
         }
     }
 
+    /** Sends a new request under a key of its own. */
     public Response send(String path, Object body) {
+        return send(UUID.randomUUID().toString(), path, body);
+    }
+
+    public Response send(String key, String path, Object body) {
         String content = body instanceof String text ? text : json.writeValueAsString(body);
-        return response(
-                mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(content)));
+        return response(mvc.perform(
+                request(path, key).contentType(MediaType.APPLICATION_JSON).content(content)));
+    }
+
+    private static MockHttpServletRequestBuilder request(String path, String key) {
+        MockHttpServletRequestBuilder request = post(path);
+        return key == null ? request : request.header("Idempotency-Key", key);
+    }
+
+    /** Repeats a request with the same key as long as the service is busy, as a client should. */
+    public Response sendUntilAnswered(String path, Object body) {
+        String key = UUID.randomUUID().toString();
+        Response response = send(key, path, body);
+        for (int attempt = 1; response.status() == 503 && attempt < 10; attempt++) {
+            response = send(key, path, body);
+        }
+        return response;
     }
 
     public Response read(String path, Object... variables) {
@@ -69,6 +95,14 @@ public class Api {
 
     public static Map<String, Object> cash(String account, long amount, String currency) {
         return Map.of("accountId", account, "amount", amount, "currency", currency);
+    }
+
+    public static Map<String, Object> transfer(String from, String to, long amount, String currency) {
+        return Map.of("fromAccountId", from, "toAccountId", to, "amount", amount, "currency", currency);
+    }
+
+    public long available(String account) {
+        return expect(200, read("/v1/accounts/" + account)).number("available");
     }
 
     public static Response expect(int status, Response response) {

@@ -1,6 +1,7 @@
 package dev.counterpost;
 
 import java.nio.file.Path;
+import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
@@ -28,6 +29,10 @@ public class Infrastructure {
                         MountableFile.forHostPath(Path.of("..", "scripts", "db", "init-roles.sh"), 0755),
                         "/docker-entrypoint-initdb.d/10-init-roles.sh");
         postgres.start();
+        Migration.run(Map.of(
+                "COUNTERPOST_DB_URL", postgres.getJdbcUrl(),
+                "COUNTERPOST_DB_OWNER", "counterpost_owner",
+                "COUNTERPOST_DB_OWNER_PASSWORD", "owner"));
         return postgres;
     }
 
@@ -36,13 +41,11 @@ public class Infrastructure {
     }
 
     @Bean
-    DynamicPropertyRegistrar database(org.springframework.core.env.Environment environment) {
+    DynamicPropertyRegistrar databaseProperties() {
         return registry -> {
             registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
             registry.add("spring.datasource.username", () -> "counterpost_app");
             registry.add("spring.datasource.password", () -> "app");
-            registry.add("spring.flyway.user", () -> "counterpost_owner");
-            registry.add("spring.flyway.password", () -> "owner");
         };
     }
 }

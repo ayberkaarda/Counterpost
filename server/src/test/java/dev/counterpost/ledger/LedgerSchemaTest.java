@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.counterpost.Api;
 import dev.counterpost.Infrastructure;
 import dev.counterpost.IntegrationTest;
+import dev.counterpost.LedgerInvariants;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Goes around the application and shows that the database alone keeps the ledger consistent. */
 @IntegrationTest
@@ -22,6 +24,9 @@ class LedgerSchemaTest {
 
     @Autowired
     Api api;
+
+    @Autowired
+    JdbcClient jdbc;
 
     private String alice;
     private String bob;
@@ -79,6 +84,74 @@ class LedgerSchemaTest {
                 .hasMessageContaining("violates foreign key constraint");
     }
 
+    /** Both entries fit their own accounts here, so only the currency of the transaction can stop them. */
+    @Test
+    void refusesAJournalInTwoCurrencies() {
+        String usd = api.account("USD", 0);
+        String id = Ids.next("txn");
+        String usdEntry =
+                "insert into ledger_entry (transaction_id, account_id, currency, amount) values ('%s', '%s', 'USD', 1)"
+                        .formatted(id, usd);
+        assertThatThrownBy(() -> inTransaction("app", transaction(id), entry(id, alice, -1), usdEntry))
+                .hasMessageContaining("ledger_entry_transaction_id_currency_fkey");
+    }
+
+    @Test
+    void anEntryThatIsSkippedDoesNotChangeTheBalance() throws SQLException {
+        String id = Ids.next("txn");
+        inTransaction("app", transaction(id), """
+                insert into ledger_entry (transaction_id, account_id, currency, amount)
+                values ('%1$s', '%2$s', 'EUR', -100), ('%1$s', '%3$s', 'EUR', 100), ('%1$s', '%3$s', 'EUR', 100)
+                on conflict do nothing
+                """.formatted(id, alice, bob));
+        assertThat(api.available(bob)).isEqualTo(100);
+        assertThat(api.available(alice)).isEqualTo(99_00);
+        LedgerInvariants.check(jdbc);
+    }
+
+    @Test
+    void refusesEntriesThatDoNotFitTheKind() {
+        String deposit = journal(Ids.next("txn"), -100, 100).replace("TRANSFER", "DEPOSIT");
+        assertThatThrownBy(() -> inTransaction("app", deposit)).hasMessageContaining("is not a valid DEPOSIT");
+    }
+
+    @Test
+    void refusesAReversalThatDoesNotMirrorTheOriginal() throws SQLException {
+        String original = Ids.next("txn");
+        inTransaction("app", journal(original, -100, 100));
+        String id = Ids.next("txn");
+        assertThatThrownBy(
+                        () -> inTransaction("app", reversal(id, original), entry(id, alice, 50), entry(id, bob, -50)))
+                .hasMessageContaining("does not mirror");
+    }
+
+    @Test
+    void refusesAnEntryBeforeATimeThatWasAlreadyReported() {
+        String reported = api.read("/v1/accounts/" + alice + "/balance").text("asOf");
+        String late = journal(Ids.next("txn"), -100, 100).replace("clock_timestamp()", "'" + reported + "'");
+        assertThatThrownBy(() -> inTransaction("app", late)).hasMessageContaining("closed until after");
+    }
+
+    @Test
+    void refusesATimeInTheFuture() {
+        for (String time : new String[] {"'infinity'", "now() + interval '1 day'"}) {
+            String future = journal(Ids.next("txn"), -100, 100).replace("clock_timestamp()", time);
+            assertThatThrownBy(() -> inTransaction("app", future)).hasMessageContaining("is in the future");
+        }
+    }
+
+    @Test
+    void refusesAReversalOfAReversal() throws SQLException {
+        String original = Ids.next("txn");
+        inTransaction("app", journal(original, -100, 100));
+        String reversal = Ids.next("txn");
+        inTransaction("app", reversal(reversal, original), entry(reversal, alice, 100), entry(reversal, bob, -100));
+        String again = Ids.next("txn");
+        assertThatThrownBy(() -> inTransaction(
+                        "app", reversal(again, reversal), entry(again, alice, -100), entry(again, bob, 100)))
+                .hasMessageContaining("does not mirror");
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -99,7 +172,7 @@ class LedgerSchemaTest {
             strings = {
                 "update account set posted = 1",
                 "update account set held = 0",
-                "update account set last_posted_at = now()",
+                "update account set closed_until = now()",
                 "insert into account (id, type, currency, name, posted) values ('CHEAT', 'CUSTOMER', 'EUR', 'x', 5)",
                 "alter table ledger_entry disable trigger all",
                 "create table mine (id int)"
@@ -116,7 +189,12 @@ class LedgerSchemaTest {
 
     private static String transaction(String id) {
         return "insert into ledger_transaction (id, kind, currency, posted_at) values ('" + id
-                + "', 'DEPOSIT', 'EUR', clock_timestamp())";
+                + "', 'TRANSFER', 'EUR', clock_timestamp())";
+    }
+
+    private static String reversal(String id, String original) {
+        return "insert into ledger_transaction (id, kind, currency, reverses, posted_at) values ('" + id
+                + "', 'REVERSAL', 'EUR', '" + original + "', clock_timestamp())";
     }
 
     private static String entry(String transaction, String account, long amount) {

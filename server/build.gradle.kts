@@ -6,7 +6,7 @@ dependencies {
     implementation(project(":domain"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
-    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.flywaydb:flyway-core")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation(libs.springdoc)
@@ -18,6 +18,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.awaitility:awaitility")
     testImplementation(libs.archunit)
+    testImplementation(libs.jqwik)
 }
 
 springBoot {
@@ -26,4 +27,9 @@ springBoot {
 
 tasks.named<Jar>("jar") {
     enabled = false
+}
+
+tasks.named<Test>("test") {
+    // Each fork has its own database, so test classes cannot disturb each other.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 3)
 }

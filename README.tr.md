@@ -31,9 +31,9 @@ API http://localhost:8080 adresinde, belgeleri http://localhost:8080/docs adresi
 
 ```sh
 # Tutarlar en küçük birimde tam sayıdır: 25000, 250,00 EUR demektir
-curl -X POST localhost:8080/v1/accounts -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/v1/accounts -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"id":"CUST-0417","currency":"EUR","name":"Örnek müşteri"}'
-curl -X POST localhost:8080/v1/deposits -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/v1/deposits -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"accountId":"CUST-0417","amount":25000,"currency":"EUR"}'
 curl localhost:8080/v1/accounts/CUST-0417/entries
 ```
@@ -51,7 +51,7 @@ Entegrasyon testleri PostgreSQL'i Testcontainers ile başlatır, bu yüzden Dock
 | Faz | Kapsam | Durum |
 |---|---|---|
 | 1 | Hesaplar, defter şeması, değişmez kurallar, para yatırma ve çekme, bakiyeler ve ekstreler | Tamam |
-| 2 | Transferler, ters kayıtlar, idempotency, eşzamanlılık denetimi | Planlandı |
+| 2 | Transferler, ters kayıtlar, idempotency, eşzamanlılık denetimi | Tamam |
 | 3 | Blokeler, tahsilat, iptal, süre dolması, iadeler | Planlandı |
 | 4 | Outbox, Kafka olayları, idempotent tüketici | Planlandı |
 | 5 | Mutabakat, güvenlik, gözlemlenebilirlik, yük testleri | Planlandı |

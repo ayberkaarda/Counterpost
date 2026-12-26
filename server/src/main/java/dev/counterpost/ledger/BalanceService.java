@@ -24,13 +24,12 @@ public class BalanceService {
     /** The balance at {@code asOf}, or now if it is null. The same question about the past always has the same answer. */
     @Transactional
     public BalanceAt balance(AccountId id, Instant asOf) {
-        Accounts.SharedLock lock = accounts.lockShared(id);
-        Instant at = asOf == null ? lock.lockedAt() : asOf.truncatedTo(ChronoUnit.MICROS);
-        if (at.isAfter(lock.lockedAt())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "as_of_in_future", "asOf is in the future.");
-        }
+        String currency = accounts.get(id).currency();
+        Instant at = accounts.closeUntil(id, asOf == null ? null : asOf.truncatedTo(ChronoUnit.MICROS))
+                .orElseThrow(
+                        () -> new ApiException(HttpStatus.BAD_REQUEST, "as_of_in_future", "asOf is in the future."));
         long posted = ledger.postedAt(id, at);
         long held = 0;
-        return new BalanceAt(id.value(), lock.currency(), at, posted, held, posted - held);
+        return new BalanceAt(id.value(), currency, at, posted, held, posted - held);
     }
 }
