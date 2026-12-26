@@ -13,6 +13,11 @@ type Action = 'capture' | 'void' | 'refund';
 
 export function PaymentPage() {
   const { id = '' } = useParams();
+  // A new page for every payment: the message and the dialog of one must not appear on the next.
+  return <PaymentView key={id} id={id} />;
+}
+
+function PaymentView({ id }: { id: string }) {
   useTitle(id);
   const { data, error, refetch } = useTimeline(id);
   const [action, setAction] = useState<Action | null>(null);
