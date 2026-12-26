@@ -2,6 +2,7 @@ package dev.counterpost.payments;
 
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One step in the life of a payment.
@@ -16,9 +17,9 @@ public record TimelineEvent(
         Type type,
         long amount,
         Instant occurredAt,
-        String transactionId,
+        @Nullable String transactionId,
         Balances payer,
-        Request request,
+        @Nullable Request request,
         List<Announcement> events) {
 
     public enum Type {
@@ -30,7 +31,12 @@ public record TimelineEvent(
     }
 
     /** An event and its place in Kafka. The place is null until the event is published. */
-    public record Announcement(String id, String type, Integer partition, Long offset, Instant publishedAt) {}
+    public record Announcement(
+            String id,
+            String type,
+            @Nullable Integer partition,
+            @Nullable Long offset,
+            @Nullable Instant publishedAt) {}
 
     public record Balances(long postedBefore, long postedAfter, long availableBefore, long availableAfter) {}
 

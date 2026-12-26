@@ -4,6 +4,7 @@ import dev.counterpost.domain.Reconciliation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The result of comparing one file with the ledger.
@@ -28,14 +29,14 @@ public record ReconciliationView(
      */
     public record Mismatch(
             Reconciliation.Kind kind,
-            String lineId,
+            @Nullable String lineId,
             String transactionId,
-            String accountId,
-            Long ledgerAmount,
-            String ledgerCurrency,
-            Long fileAmount,
-            String fileCurrency,
-            Long difference) {}
+            @Nullable String accountId,
+            @Nullable Long ledgerAmount,
+            @Nullable String ledgerCurrency,
+            @Nullable Long fileAmount,
+            @Nullable String fileCurrency,
+            @Nullable Long difference) {}
 
     /** A run with everything that it found. */
     public record Report(ReconciliationView reconciliation, List<Mismatch> mismatches) {}
